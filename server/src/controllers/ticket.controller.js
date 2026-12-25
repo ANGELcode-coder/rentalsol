@@ -3,7 +3,6 @@ import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok, created } from '../utils/response.js';
 import { generateRef } from '../utils/generateRef.js';
-import { TICKET_STATUSES } from '../config/constants.js';
 
 const TICKET_CATEGORIES = ['complaint', 'question', 'report_listing', 'report_provider', 'refund', 'other'];
 

@@ -15,8 +15,9 @@ npm run dev               # start with auto-reload
 |---------|-------------|
 | `npm run dev`  | start dev server (watch) |
 | `npm start`    | start server |
-| `npm run seed` | seed sample data |
-| `npm test`     | run tests |
+| `npm run seed` | seed sample data (blocked in production unless overridden) |
+| `npm run lint` | ESLint |
+| `npm test`     | run `node --test` suite |
 
 ## Layout
 ```

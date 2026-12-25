@@ -1,9 +1,16 @@
-import { ServiceBooking, ServiceProvider, Listing, Payment } from '../models/index.js';
+import { ServiceBooking, ServiceProvider } from '../models/index.js';
 import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
-import { ok, created, message } from '../utils/response.js';
+import { ok, created } from '../utils/response.js';
 import { generateRef } from '../utils/generateRef.js';
 import { REQUEST_STATUSES } from '../config/constants.js';
+import { notifyUser } from '../utils/notify.js';
+
+async function providerUserId(providerId) {
+  if (!providerId) return null;
+  const provider = await ServiceProvider.findById(providerId).select('userId');
+  return provider?.userId || null;
+}
 
 const CLIENT_TRANSITIONS = ['cancelled'];
 const PROVIDER_TRANSITIONS = ['under_review', 'assigned', 'confirmed', 'in_progress', 'completed', 'cancelled'];
@@ -41,6 +48,22 @@ export const createBooking = asyncHandler(async (req, res) => {
     price: Number(price),
     status: 'submitted'
   });
+
+  await notifyUser(req.user.id, {
+    type: 'booking',
+    title: 'Booking submitted',
+    message: `Your booking ${booking.ref} was submitted.`,
+    link: `/bookings/${booking.ref}`
+  });
+  const assignedProviderUser = await providerUserId(booking.providerId);
+  if (assignedProviderUser) {
+    await notifyUser(assignedProviderUser, {
+      type: 'booking',
+      title: 'New booking request',
+      message: `You received booking ${booking.ref}.`,
+      link: `/bookings/${booking.ref}`
+    });
+  }
 
   return created(res, { booking });
 });
@@ -141,6 +164,22 @@ export const updateBookingStatus = asyncHandler(async (req, res) => {
   if (status === 'completed') booking.completedAt = new Date();
   if (status === 'assigned') booking.assignedAt = new Date();
   await booking.save();
+
+  await notifyUser(booking.customerId, {
+    type: 'booking',
+    title: 'Booking status updated',
+    message: `Booking ${booking.ref} is now ${status}.`,
+    link: `/bookings/${booking.ref}`
+  });
+  const assignedProviderUser = await providerUserId(booking.providerId);
+  if (assignedProviderUser && assignedProviderUser.toString() !== req.user.id) {
+    await notifyUser(assignedProviderUser, {
+      type: 'booking',
+      title: 'Booking status updated',
+      message: `Booking ${booking.ref} is now ${status}.`,
+      link: `/bookings/${booking.ref}`
+    });
+  }
 
   return ok(res, { booking });
 });

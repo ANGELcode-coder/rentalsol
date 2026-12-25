@@ -3,6 +3,7 @@ import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok, message } from '../utils/response.js';
 import { USER_STATUSES, USER_LANGUAGES } from '../config/constants.js';
+import { regexContains } from '../utils/escapeRegex.js';
 
 // GET /users/me
 export const getMe = asyncHandler(async (req, res) => {
@@ -39,9 +40,9 @@ export const listUsers = asyncHandler(async (req, res) => {
   if (verified !== undefined) filter.verified = verified === 'true';
   if (q) {
     filter.$or = [
-      { name: { $regex: q, $options: 'i' } },
-      { email: { $regex: q, $options: 'i' } },
-      { phone: { $regex: q, $options: 'i' } }
+      { name: regexContains(q) },
+      { email: regexContains(q) },
+      { phone: regexContains(q) }
     ];
   }
 

@@ -18,7 +18,7 @@ import reviewRoutes from './routes/review.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import ticketRoutes from './routes/ticket.routes.js';
 import uploadRoutes from './routes/upload.routes.js';
-import { UPLOADS_DIR } from './controllers/upload.controller.js';
+import { PUBLIC_UPLOADS_DIR } from './controllers/upload.controller.js';
 import openapiSpec from './spec/openapi.json' with { type: 'json' };
 
 const app = express();
@@ -26,11 +26,29 @@ const app = express();
 // Trust proxy for rate limiter when behind a reverse proxy
 app.set('trust proxy', 1);
 
-app.use(cors({ origin: true, credentials: true }));
-app.use(helmet());
+const allowedOrigins = new Set(config.corsOrigins);
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Non-browser clients (curl, server-to-server) send no Origin header.
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.has(origin)) return callback(null, true);
+      return callback(null, false);
+    },
+    credentials: true
+  })
+);
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
-// Body parsing
-app.use(express.json({ limit: '10mb' }));
+// Body parsing — keep the raw buffer so payment webhooks can verify HMAC.
+app.use(
+  express.json({
+    limit: '10mb',
+    verify: (req, _res, buf) => {
+      req.rawBody = buf;
+    }
+  })
+);
 app.use(express.urlencoded({ extended: true }));
 
 // NoSQL injection protection: strip $ operators and . from keys in body/params.
@@ -69,8 +87,8 @@ app.use('/api/v1/reviews', reviewRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/tickets', ticketRoutes);
 
-// File uploads + local static serving (development fallback storage)
-app.use('/uploads', express.static(UPLOADS_DIR));
+// Public listing/avatar images only. KYC, CVs, and PDFs are never served here.
+app.use('/uploads/public', express.static(PUBLIC_UPLOADS_DIR));
 app.use('/api/v1/uploads', uploadRoutes);
 
 // 404 + error handling (after all routes)

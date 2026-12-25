@@ -96,8 +96,9 @@ smooth/
 | Listing status | `rent, sale, short, long` |
 | Listing state | `pending, active, suspended, removed` |
 | Request/booking status | `submitted, under_review, assigned, confirmed, in_progress, completed, cancelled` |
-| Payment status | `pending, processing, success, failed, refunded` |
-| Payment provider | `mtn, orange` |
+| Payment status | `pending, processing, success, completed, failed, expired, refunded` |
+| Payment provider | `mtn, orange, mtn_momo, orange_money, campay` |
+| KYC status | `none, pending, approved, rejected` |
 | Booking payment | `unpaid, pending, paid, refunded` |
 | Job status | `active, closed` |
 | Application status | `pending, reviewed, shortlisted, rejected, accepted` |
@@ -110,7 +111,7 @@ smooth/
 
 | Module | Status | Files |
 |---|---|---|
-| **Database models** | ✅ COMPLETE (Trello DB-1..DB-11 in DONE) | `server/src/models/*.js`, `config/constants.js`, `utils/generateRef.js`, `seed/seed.js` |
+| **Database models** | ✅ COMPLETE (Trello DB-1..DB-11 in DONE) | `server/src/models/*.js`, `config/constants.js`, `utils/generateRef.js`, `src/seed/seed.js` |
 | Backend API | ✅ COMPLETE (BE-1..BE-18) | `server/src/routes\|controllers\|middleware\|utils\|spec/` |
 | Web frontend | ⬜ Pending (FE-1..FE-19) | `web/src/` |
 | Mobile app | ⬜ Pending (MO-1..MO-15) | `mobile/lib/` |
@@ -126,18 +127,19 @@ smooth/
 | `/api/v1/listings` | browse/filters, CRUD (owner/agent), `/stats/mine`, `/enquiry` |
 | `/api/v1/services` | `/categories` (bilingual), providers browse + own profile |
 | `/api/v1/bookings` | create (BOK ref), status lifecycle, `/mine`, `/providers/mine` |
-| `/api/v1/concierge` | create (CON ref), `/mine`, `/providers/mine`, status/assign |
+| `/api/v1/concierge` | create (CON ref), `/mine`, `/providers/mine`, `GET /:ref`, status/assign |
 | `/api/v1/jobs` | browse/post, apply, applications + status (employer) |
-| `/api/v1/payments` | initiate (MTN/Orange, simulated), confirm, webhook, receipt |
+| `/api/v1/payments` | MTN MoMo / Orange Money / Campay adapters, signed `/webhook/:provider`, receipts |
 | `/api/v1/reviews` | create, `/target/:type/:id` w/ aggregated avg, `/mine` |
 | `/api/v1/notifications` | list, unread-count, mark read / read-all |
 | `/api/v1/tickets` | create (TCK ref), thread replies, admin status |
-| `/api/v1/uploads` | multipart upload (multer) → Cloudinary or local `/uploads` fallback |
-| `/api/v1/docs.json` | OpenAPI 3.0 spec (61 paths) for Postman/Swagger import |
+| `/api/v1/uploads` | multipart upload; public images at `/uploads/public`; KYC/CV/PDF via authorized `GET /uploads/:id` |
+| `/api/v1/docs.json` | OpenAPI 3.0 spec for Postman/Swagger import |
 
 ### Verified
-- ✅ Server boots (Express on :5000, graceful when Mongo offline).
-- ✅ 12 models import & compile (`model.init()` clean).
+- ✅ Server boots (Express on :5000). MongoDB connection failure exits the process outside test mode.
+- ✅ CI (`.github/workflows/ci.yml`) runs server lint/tests and web lint/build on PRs and pushes to `dev` and `main`.
+- ✅ Models import & compile (`model.init()` clean), including private `Upload` records.
 - ✅ Web production build passes (`npm run build`).
 - ✅ All 18 BE controllers/routes import clean; unauthenticated hits return 401 envelope; injected `$` operators sanitized (NoSQL injection neutralized).
 - ✅ Helmet security headers, global + auth + strict rate limits, uniform error envelope.
@@ -151,8 +153,10 @@ smooth/
 # Server
 cd server
 npm install
-cp .env.example .env     # set MONGODB_URI, JWT_SECRET
+cp .env.example .env     # set MONGODB_URI, JWT_SECRET, CORS_ORIGINS, PAYMENT_WEBHOOK_SECRET
 npm run seed             # load sample data
+npm run lint             # ESLint
+npm test                 # node:test suite (in-memory MongoDB)
 npm run dev              # start API on :5000
 
 # Web
@@ -167,8 +171,15 @@ flutter run
 ```
 
 **Seed accounts** (password for all: `Password123!`):
-- admin@smooth.cm / owner@smooth.cm / owner (2nd) / agent@smooth.cm / client@smooth.cm / client (2nd) / provider (3x) / employer@smooth.cm / seeker@smooth.cm
+- `admin@smooth.cm`
+- owners: `jean@smooth.cm`, `claire@smooth.cm`
+- agent: `agent@smooth.cm`
+- clients: `pauline@smooth.cm`, `marc@smooth.cm`
+- providers: `martine@smooth.cm`, `etienne@smooth.cm`, `amadou@smooth.cm`
+- employer: `hr@kamga.cm`
+- seeker: `sonia@smooth.cm` (role `client`)
 - Sample data: 4 listings (Douala/Yaoundé/Buea), 3 providers, 2 bookings, 2 concierge requests, 2 jobs + 1 application, 1 payment, 2 reviews, notifications, enquiries, tickets.
+- Seed lives at `server/src/seed/seed.js` and refuses to wipe collections when `NODE_ENV=production` unless `SEED_ALLOW_PRODUCTION=true` or `--allow-production` is passed.
 
 ---
 

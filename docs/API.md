@@ -23,6 +23,7 @@ Res 201: `{ token, user }`
 ### POST /auth/login
 Body: `{ email, password }`
 Res 200: `{ token, user }`
+Suspended accounts receive 403. Owner/agent/provider/employer accounts start as `pending` and may log in to complete profile/KYC, but marketplace write actions stay blocked until an admin sets `status: active`.
 
 ### POST /auth/forgot-password
 Body: `{ email }` → 200 `{ message }`
@@ -56,6 +57,15 @@ Res 200: `{ user }`
 ### GET /listings (public, paginated)
 Query: `q, city, neighbourhood, type, status(rent|sale|short|long), category, minPrice, maxPrice, minBeds, maxBeds, amenities[], featured, verified, sort(rent|newest|price_asc|price_desc), page, limit`
 Res: `{ listings[], meta }`
+
+### GET /listings/mine *(owner|agent)*
+Own listings in any moderation state. Res: `{ listings[], meta }`
+
+### GET /listings/enquiries/mine *(owner|agent)*
+Incoming enquiries on the caller's listings. Res: `{ enquiries[] }`
+
+### GET /listings/enquiries/submitted *(auth)*
+Enquiries submitted by the caller. Res: `{ enquiries[] }`
 
 ### GET /listings/:id (public)
 Res 200: `{ listing, owner }`
@@ -137,6 +147,7 @@ Res 201: `{ request, ref }`
 
 ### GET /concierge/mine *(client)* — list & track; query `status, page, limit`
 ### GET /concierge/providers/mine *(provider)*
+### GET /concierge/:ref *(owner|assignee|admin)*
 ### PUT /concierge/:ref/status *(admin|provider)*
 Body `{ status, assigneeId? }` (same status enum as bookings)
 
@@ -158,9 +169,11 @@ Res 201: `{ job }`
 ### PUT /jobs/:id, DELETE /jobs/:id *(employer of that job)*
 
 ### POST /jobs/:id/apply *(seeker)*
-Body (multipart): `cv: File, certificates?: File[], message?`
+Body: `{ cvUrl, certificates?, coverLetter? }`
+Local upload references in `cvUrl` / `certificates` must belong to the applicant and use purpose `cv` or `certificate`.
 Res 201: `{ application }`
 
+### GET /jobs/mine *(employer)* — own postings
 ### GET /jobs/mine/applications *(seeker)* — track
 ### GET /jobs/:id/applications *(employer)* — review candidates
 
@@ -169,15 +182,19 @@ Res 201: `{ application }`
 ## 8. Payments (MTN + Orange)
 
 ### POST /payments/initiate *(auth)*
-Body: `{ provider: mtn|orange, amount, phone, bookingRef?, conciergeRef?, description }`
+Body: `{ provider: mtn_momo|orange_money|campay|mtn|orange, amount, phone, bookingRef?, conciergeRef?, description }`
+Phone must be a Cameroon mobile number (`+237 6XX XXX XXX`).
 Res 201: `{ paymentRef, provider, status: pending, redirect? }`
+Sandbox simulation runs only when `PAYMENT_SANDBOX=true`. Live providers without credentials fail closed with 503.
 
 ### POST /payments/confirm *(auth)*
 Body: `{ paymentRef, otp }` *(flows per provider gateway; adjust to actual gateway API)*
 Res 200: `{ payment, status }`
+Sandbox/manual confirmation is allowed only when `PAYMENT_SANDBOX=true` or the caller is an admin. In production this endpoint is locked unless sandbox is explicitly enabled; live confirmation is webhook-driven.
 
 ### POST /payments/webhook *(provider → platform)*
-Provider-signed callback; no auth.
+### POST /payments/webhook/:provider *(mtn_momo|orange_money|campay)*
+Provider-signed callback; no JWT. The raw body must be HMAC-SHA256 signed with the provider webhook secret (or `PAYMENT_WEBHOOK_SECRET`) and sent as even-length hex in `X-Webhook-Signature` (or `X-Payment-Signature` / `X-Hub-Signature-256`). Optional `X-Webhook-Timestamp` is rejected outside a 5-minute window. Orange Money callbacks may alternatively present the `notif_token` issued at initiation; the API compares it to the stored token and never returns that token in public JSON. Unsigned or invalid credentials return 401. Transitions are idempotent and atomic: `pending` → `completed` | `failed` | `expired`. A completed payment is never downgraded or credited twice.
 Res 200: `{ received: true }`
 
 ### GET /payments/:ref *(auth)*
@@ -187,7 +204,7 @@ Res 200: `{ payment, receiptUrl? }`
 ### Admin
 `GET /admin/payments?status=&provider=` → data for revenue/commissions/reports.
 
-Status enum: `pending → processing → success | failed | refunded`.
+Status enum: `pending → processing → completed | failed | expired | refunded` (`success` remains accepted as a paid alias).
 
 ---
 
@@ -231,16 +248,23 @@ Res 201: `{ ticket, ref }`
 
 ### POST /uploads (multipart) *(auth)*
 Accept: irrelevant but interact with restricted mime types for images/videos/docs.
-Body: `file: File`
-Res 201: `{ url, publicId, type, size }`
-- Public bucket: images/videos for listings & profiles.
-- **Private bucket:** identity/CV documents (KYC, passport, certificates) — never served from public URLs.
+Body: `file: File`, optional `purpose` (`listing|avatar|kyc|cv|certificate|document`) and `visibility` (`public|private`)
+Res 200: `{ id, url, provider, size, visibility }`
+- Public bucket: only when `purpose` is `listing`, `avatar`, or `public`. Served from `/uploads/public/...`.
+- **Private by default:** images without an explicit public purpose stay private, so KYC/CV photos cannot leak through `/uploads/public`.
+- **Private bucket:** identity/CV documents (KYC, passport, certificates, PDFs) — never served from public URLs. Fetch via `GET /uploads/:id` as the owner, an admin, or the employer who owns a job that received that CV.
 
 ---
 
 ## 13. Admin Dashboard
 
-- `GET /admin/stats` → `{ users, listings, providers, bookings, revenue, commissions, jobs, applications, concierge, transactions, complaints }`
+- `GET /admin/stats/overview` → platform headline numbers
+- `GET /admin/listings` / `PUT /admin/listings/:id/status` / `PUT /admin/listings/:id/verify`
+- `GET /admin/providers` / `PUT /admin/providers/:id/verify`
+- `GET /admin/concierge` — concierge oversight
+- `GET /admin/kyc?status=pending|approved|rejected|all` — KYC review queue
+- `PATCH /admin/kyc/:userId` — `{ status: approved|rejected, note?, activateAccount? }`. Approving KYC sets `verified: true`. When `activateAccount` is omitted, a `pending` account is moved to `active`.
+- `GET /admin/tickets` / `PUT /admin/tickets/:ref/status`
 - `GET /admin/reports?range=weekly|monthly` → CSV/JSON.
 
 ---

@@ -9,3 +9,4 @@ export { default as Review } from './Review.js';
 export { default as Notification } from './Notification.js';
 export { default as Enquiry } from './Enquiry.js';
 export { default as SupportTicket } from './SupportTicket.js';
+export { default as Upload } from './Upload.js';

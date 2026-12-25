@@ -20,7 +20,7 @@ export const statsOverview = asyncHandler(async (req, res) => {
       ConciergeRequest.countDocuments(),
       Payment.countDocuments(),
       Payment.aggregate([
-        { $match: { status: 'success' } },
+        { $match: { status: { $in: ['success', 'completed'] } } },
         { $group: { _id: null, total: { $sum: '$amount' } } }
       ]),
       Review.countDocuments(),
@@ -45,11 +45,11 @@ export const statsOverview = asyncHandler(async (req, res) => {
 export const revenueStats = asyncHandler(async (req, res) => {
   const [byProvider, byMonth] = await Promise.all([
     Payment.aggregate([
-      { $match: { status: 'success' } },
+      { $match: { status: { $in: ['success', 'completed'] } } },
       { $group: { _id: '$provider', total: { $sum: '$amount' }, count: { $sum: 1 } } }
     ]),
     Payment.aggregate([
-      { $match: { status: 'success' } },
+      { $match: { status: { $in: ['success', 'completed'] } } },
       {
         $group: {
           _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } },

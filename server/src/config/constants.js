@@ -83,9 +83,29 @@ export const JOB_STATUSES = ['active', 'closed'];
 
 export const APPLICATION_STATUSES = ['pending', 'reviewed', 'shortlisted', 'rejected', 'accepted'];
 
-export const PAYMENT_PROVIDERS = ['mtn', 'orange'];
+export const PAYMENT_PROVIDERS = ['mtn', 'orange', 'mtn_momo', 'orange_money', 'campay'];
 
-export const PAYMENT_STATUSES = ['pending', 'processing', 'success', 'failed', 'refunded'];
+export const PAYMENT_PROVIDER_ALIASES = {
+  mtn: 'mtn_momo',
+  mtn_momo: 'mtn_momo',
+  orange: 'orange_money',
+  orange_money: 'orange_money',
+  campay: 'campay'
+};
+
+export const PAYMENT_STATUSES = [
+  'pending',
+  'processing',
+  'success',
+  'completed',
+  'failed',
+  'expired',
+  'refunded'
+];
+
+export const PAYMENT_PAID_STATUSES = ['success', 'completed'];
+
+export const KYC_STATUSES = ['none', 'pending', 'approved', 'rejected'];
 
 export const REVIEW_TARGETS = ['listing', 'agent', 'provider', 'employer'];
 

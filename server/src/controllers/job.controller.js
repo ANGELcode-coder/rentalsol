@@ -1,8 +1,11 @@
-import { Job, JobApplication, User } from '../models/index.js';
-import { errors } from '../utils/apiError.js';
+import mongoose from 'mongoose';
+import { Job, JobApplication, Upload } from '../models/index.js';
+import { AppError, errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok, created, message } from '../utils/response.js';
 import { JOB_CATEGORIES, JOB_TYPES, APPLICATION_STATUSES } from '../config/constants.js';
+import { regexContains } from '../utils/escapeRegex.js';
+import { notifyUser } from '../utils/notify.js';
 
 // GET /jobs — public, list active jobs
 export const listJobs = asyncHandler(async (req, res) => {
@@ -13,12 +16,12 @@ export const listJobs = asyncHandler(async (req, res) => {
   if (category) filter.category = category;
   if (type) filter.type = type;
   if (city) filter.city = city;
-  if (location) filter.location = { $regex: location, $options: 'i' };
+  if (location) filter.location = regexContains(location);
   if (featured !== undefined) filter.featured = featured === 'true';
   if (q) {
     filter.$or = [
-      { title: { $regex: q, $options: 'i' } },
-      { description: { $regex: q, $options: 'i' } }
+      { title: regexContains(q) },
+      { description: regexContains(q) }
     ];
   }
 
@@ -99,6 +102,33 @@ export const deleteJob = asyncHandler(async (req, res) => {
   return message(res, 'Job deleted');
 });
 
+const APPLICATION_UPLOAD_PURPOSES = new Set(['cv', 'certificate']);
+
+export function extractLocalUploadId(value) {
+  if (!value) return null;
+  const text = String(value).trim();
+  const match = text.match(/\/uploads\/([a-fA-F0-9]{24})(?:\/|$|\?)/);
+  if (match) return match[1];
+  if (/^[a-fA-F0-9]{24}$/.test(text) && mongoose.isValidObjectId(text)) return text;
+  return null;
+}
+
+async function assertOwnedApplicationUpload(value, userId, field) {
+  const uploadId = extractLocalUploadId(value);
+  if (!uploadId) return;
+
+  const upload = await Upload.findById(uploadId);
+  if (!upload) {
+    throw new AppError(400, `${field} upload was not found`, 'VALIDATION');
+  }
+  if (upload.ownerId.toString() !== userId) {
+    throw errors.forbidden(`You can only attach your own ${field} upload`);
+  }
+  if (!APPLICATION_UPLOAD_PURPOSES.has(upload.purpose)) {
+    throw errors.forbidden(`${field} upload must use purpose cv or certificate`);
+  }
+}
+
 // POST /jobs/:id/apply — seeker applies
 export const applyToJob = asyncHandler(async (req, res) => {
   const { cvUrl, certificates, coverLetter } = req.body;
@@ -109,6 +139,12 @@ export const applyToJob = asyncHandler(async (req, res) => {
 
   const existing = await JobApplication.findOne({ jobId: job._id, seekerId: req.user.id });
   if (existing) throw errors.conflict('You have already applied to this job');
+
+  await assertOwnedApplicationUpload(cvUrl, req.user.id, 'cv');
+  const certificateList = Array.isArray(certificates) ? certificates : certificates ? [certificates] : [];
+  for (const certificate of certificateList) {
+    await assertOwnedApplicationUpload(certificate, req.user.id, 'certificate');
+  }
 
   const application = await JobApplication.create({
     jobId: job._id,
@@ -121,7 +157,33 @@ export const applyToJob = asyncHandler(async (req, res) => {
   // Bump the counter on the job
   await Job.updateOne({ _id: job._id }, { $inc: { applicationCount: 1 } });
 
+  await notifyUser(job.employerId, {
+    type: 'job_application',
+    title: 'New job application',
+    message: `A candidate applied to "${job.title}".`,
+    link: `/jobs/${job._id}/applications`
+  });
+
   return created(res, { application });
+});
+
+// GET /jobs/mine — employer tracks own postings
+export const myJobs = asyncHandler(async (req, res) => {
+  const { status, page = 1, limit = 50 } = req.query;
+  const filter = { employerId: req.user.id };
+  if (status) filter.status = status;
+
+  const total = await Job.countDocuments(filter);
+  const jobs = await Job.find(filter)
+    .sort({ createdAt: -1 })
+    .skip((page - 1) * limit)
+    .limit(Number(limit));
+
+  return ok(
+    res,
+    { jobs },
+    { page: Number(page), limit: Number(limit), total, pages: Math.ceil(total / limit) }
+  );
 });
 
 // GET /jobs/mine/applications — seeker tracks own applications
@@ -177,5 +239,13 @@ export const updateApplicationStatus = asyncHandler(async (req, res) => {
     { new: true }
   );
   if (!application) throw errors.notFound('Application not found');
+
+  await notifyUser(application.seekerId, {
+    type: 'job_application',
+    title: 'Application status updated',
+    message: `Your application for "${job.title}" is now ${status}.`,
+    link: `/jobs/mine/applications`
+  });
+
   return ok(res, { application });
 });

@@ -9,6 +9,7 @@ export class AppError extends Error {
 }
 
 export const errors = {
+  badRequest: (msg = 'Bad request') => new AppError(400, msg, 'BAD_REQUEST'),
   unauthorized: (msg = 'Not authorized') => new AppError(401, msg, 'UNAUTHORIZED'),
   forbidden: (msg = 'Not permitted for this role') => new AppError(403, msg, 'FORBIDDEN'),
   notFound: (msg = 'Resource not found') => new AppError(404, msg, 'NOT_FOUND'),
@@ -18,7 +19,8 @@ export const errors = {
     return e;
   },
   conflict: (msg = 'Conflict') => new AppError(409, msg, 'CONFLICT'),
-  rateLimited: (msg = 'Too many requests') => new AppError(429, msg, 'RATE_LIMITED')
+  rateLimited: (msg = 'Too many requests') => new AppError(429, msg, 'RATE_LIMITED'),
+  unavailable: (msg = 'Service unavailable') => new AppError(503, msg, 'PAYMENT_UNAVAILABLE')
 };
 
 // Wrap async route handlers to forward rejections to the error middleware.

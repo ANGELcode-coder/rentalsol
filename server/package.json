@@ -8,7 +8,8 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "seed": "node src/seed/seed.js",
-    "test": "node --test"
+    "lint": "eslint .",
+    "test": "NODE_ENV=test node --import ./test/setup.js --test --test-concurrency=1 test/**/*.test.js"
   },
   "keywords": [
     "smooth",
@@ -28,6 +29,14 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.9.4",
-    "multer": "^2.3.0"
+    "multer": "^2.3.0",
+    "nodemailer": "^11.2.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1",
+    "mongodb-memory-server": "^12.1.0",
+    "supertest": "^7.3.2"
   }
 }

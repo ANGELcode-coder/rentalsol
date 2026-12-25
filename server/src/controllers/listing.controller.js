@@ -1,12 +1,13 @@
-import { Listing, Enquiry, ServiceBooking, User } from '../models/index.js';
+import mongoose from 'mongoose';
+import { Listing, Enquiry, ServiceBooking } from '../models/index.js';
 import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok, created, message } from '../utils/response.js';
+import { regexContains } from '../utils/escapeRegex.js';
+import { notifyUser } from '../utils/notify.js';
 import {
   LISTING_TYPES,
-  LISTING_STATUSES,
-  AMENITIES,
-  LISTING_STATES
+  LISTING_STATUSES
 } from '../config/constants.js';
 
 // ---- Public: search/browse listings ----
@@ -34,13 +35,13 @@ export const listListings = asyncHandler(async (req, res) => {
 
   if (q) {
     filter.$or = [
-      { title: { $regex: q, $options: 'i' } },
-      { description: { $regex: q, $options: 'i' } },
-      { city: { $regex: q, $options: 'i' } }
+      { title: regexContains(q) },
+      { description: regexContains(q) },
+      { city: regexContains(q) }
     ];
   }
   if (city) filter.city = city;
-  if (neighbourhood) filter.neighbourhood = { $regex: neighbourhood, $options: 'i' };
+  if (neighbourhood) filter.neighbourhood = regexContains(neighbourhood);
   if (type) {
     filter.category = Array.isArray(type) ? { $in: type } : type;
   }
@@ -87,6 +88,10 @@ export const getListing = asyncHandler(async (req, res) => {
     'name phone whatsappNumber avatar verified verificationBadge'
   );
   if (!listing) throw errors.notFound('Listing not found');
+
+  listing.viewCount = (listing.viewCount || 0) + 1;
+  await Listing.updateOne({ _id: listing._id }, { $inc: { viewCount: 1 } });
+
   return ok(res, { listing });
 });
 
@@ -180,13 +185,50 @@ export const deleteListing = asyncHandler(async (req, res) => {
   return message(res, 'Listing deleted');
 });
 
+// ---- Owner/Agent: listings I manage (any moderation state) ----
+export const myListings = asyncHandler(async (req, res) => {
+  const { page = 1, limit = 50 } = req.query;
+  const filter = { ownerId: req.user.id };
+  const total = await Listing.countDocuments(filter);
+  const listings = await Listing.find(filter)
+    .sort({ updatedAt: -1 })
+    .skip((page - 1) * limit)
+    .limit(Number(limit));
+  return ok(
+    res,
+    { listings },
+    { page: Number(page), limit: Number(limit), total, pages: Math.ceil(total / limit) }
+  );
+});
+
+// ---- Owner/Agent: incoming enquiries on my listings ----
+export const myListingEnquiries = asyncHandler(async (req, res) => {
+  const listingIds = await Listing.find({ ownerId: req.user.id }).distinct('_id');
+  const enquiries = await Enquiry.find({ listingId: { $in: listingIds } })
+    .populate('listingId', 'title city neighbourhood')
+    .populate('userId', 'name phone email')
+    .sort({ createdAt: -1 });
+  return ok(res, { enquiries });
+});
+
+// ---- Client: enquiries I submitted ----
+export const mySubmittedEnquiries = asyncHandler(async (req, res) => {
+  const enquiries = await Enquiry.find({ userId: req.user.id })
+    .populate('listingId', 'title city neighbourhood price photos')
+    .sort({ createdAt: -1 });
+  return ok(res, { enquiries });
+});
+
 // ---- Owner stats ----
 export const listingStats = asyncHandler(async (req, res) => {
   const [total, active, rented, views, leads] = await Promise.all([
     Listing.countDocuments({ ownerId: req.user.id }),
     Listing.countDocuments({ ownerId: req.user.id, available: true }),
     Listing.countDocuments({ ownerId: req.user.id, available: false }),
-    Listing.aggregate([{ $match: { ownerId: req.user._id } }, { $group: { _id: null, v: { $sum: '$viewCount' } } }]),
+    Listing.aggregate([
+      { $match: { ownerId: new mongoose.Types.ObjectId(req.user.id) } },
+      { $group: { _id: null, v: { $sum: '$viewCount' } } }
+    ]),
     Enquiry.countDocuments({ listingId: { $in: await Listing.find({ ownerId: req.user.id }).distinct('_id') } })
   ]);
   return ok(res, {
@@ -217,6 +259,14 @@ export const createEnquiry = asyncHandler(async (req, res) => {
     whatsappNumber: whatsappNumber || '',
     phone: phone || '',
     message: contactMessage || ''
+  });
+
+  const ownerId = listing.ownerId?._id || listing.ownerId;
+  await notifyUser(ownerId, {
+    type: 'enquiry',
+    title: 'New listing enquiry',
+    message: `You received a ${channel} enquiry on "${listing.title}".`,
+    link: `/listings/${listing._id}`
   });
 
   return created(res, {

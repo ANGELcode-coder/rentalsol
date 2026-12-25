@@ -43,6 +43,19 @@ export const requireRole =
     return next();
   };
 
+// Pending owner/agent/provider/employer accounts may log in and finish KYC,
+// but marketplace write actions require admin activation (status === 'active').
+export function requireActiveAccount(req, res, next) {
+  if (!req.user) return next(errors.unauthorized());
+  if (req.user.status === 'suspended') {
+    return next(errors.forbidden('Account suspended'));
+  }
+  if (req.user.status !== 'active') {
+    return next(errors.forbidden('Account pending admin activation'));
+  }
+  return next();
+}
+
 // Optional auth — attach req.user if a valid token is present, else continue as guest.
 export async function optionalAuth(req, res, next) {
   const header = req.headers.authorization || '';
