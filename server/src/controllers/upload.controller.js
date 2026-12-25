@@ -2,7 +2,7 @@ import path from 'node:path';
 import multer from 'multer';
 import fs from 'node:fs';
 import { v2 as cloudinary } from 'cloudinary';
-import { Upload, Job, JobApplication } from '../models/index.js';
+import { Upload, Job, JobApplication, User } from '../models/index.js';
 import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok } from '../utils/response.js';
@@ -192,6 +192,21 @@ export const uploadFile = asyncHandler(async (req, res) => {
     if (visibility === 'private') {
       record.url = `/api/v1/uploads/${record._id.toString()}`;
       await record.save();
+    }
+
+    if (purpose === 'kyc') {
+      await User.findByIdAndUpdate(req.user.id, {
+        $push: {
+          kycDocuments: {
+            uploadId: record._id,
+            url: record.url,
+            originalName: record.originalName,
+            mimeType: record.mimeType,
+            uploadedAt: new Date()
+          }
+        },
+        $set: { kycStatus: 'pending' }
+      });
     }
 
     return ok(res, {

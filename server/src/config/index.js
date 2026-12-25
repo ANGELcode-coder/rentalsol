@@ -82,9 +82,8 @@ export const config = {
     return process.env.PAYMENT_WEBHOOK_SECRET || '';
   },
   get paymentSandbox() {
-    // Non-production defaults to sandbox so local confirm remains usable.
-    // Production stays locked unless PAYMENT_SANDBOX is explicitly enabled.
-    return envFlag('PAYMENT_SANDBOX', this.env !== 'production');
+    // Sandbox simulation is strictly opt-in. Missing/false fails closed.
+    return envFlag('PAYMENT_SANDBOX', false);
   },
   get frontendUrl() {
     return process.env.FRONTEND_URL || 'http://localhost:3000';
@@ -109,11 +108,57 @@ export const config = {
       return process.env.SMTP_FROM || process.env.EMAIL_FROM || '';
     }
   },
-  // Payment gateways (placeholders until BE-11 integration)
+  get paymentWebhookMaxSkewSec() {
+    return Number(process.env.PAYMENT_WEBHOOK_MAX_SKEW_SEC || 300);
+  },
+  get mtnMomo() {
+    return {
+      baseUrl: process.env.MTN_MOMO_BASE_URL || process.env.MTN_API_BASE || '',
+      subscriptionKey:
+        process.env.MTN_MOMO_SUBSCRIPTION_KEY || process.env.MTN_API_KEY || '',
+      apiUser: process.env.MTN_MOMO_API_USER || '',
+      apiKey: process.env.MTN_MOMO_API_KEY || '',
+      targetEnvironment: process.env.MTN_MOMO_TARGET_ENVIRONMENT || 'mtncameroon',
+      callbackUrl: process.env.MTN_MOMO_CALLBACK_URL || '',
+      webhookSecret: process.env.MTN_MOMO_WEBHOOK_SECRET || process.env.PAYMENT_WEBHOOK_SECRET || ''
+    };
+  },
+  get orangeMoney() {
+    return {
+      baseUrl: process.env.ORANGE_MONEY_BASE_URL || process.env.ORANGE_API_BASE || 'https://api.orange.com',
+      clientId: process.env.ORANGE_MONEY_CLIENT_ID || '',
+      clientSecret: process.env.ORANGE_MONEY_CLIENT_SECRET || '',
+      merchantKey: process.env.ORANGE_MONEY_MERCHANT_KEY || process.env.ORANGE_API_KEY || '',
+      authHeader: process.env.ORANGE_MONEY_AUTH_HEADER || '',
+      country: process.env.ORANGE_MONEY_COUNTRY || 'cm',
+      returnUrl: process.env.ORANGE_MONEY_RETURN_URL || '',
+      cancelUrl: process.env.ORANGE_MONEY_CANCEL_URL || '',
+      notifUrl: process.env.ORANGE_MONEY_NOTIF_URL || '',
+      webhookSecret:
+        process.env.ORANGE_MONEY_WEBHOOK_SECRET || process.env.PAYMENT_WEBHOOK_SECRET || ''
+    };
+  },
+  get campay() {
+    return {
+      baseUrl: process.env.CAMPAY_BASE_URL || 'https://www.campay.net',
+      username: process.env.CAMPAY_USERNAME || '',
+      password: process.env.CAMPAY_PASSWORD || '',
+      token: process.env.CAMPAY_TOKEN || process.env.CAMPAY_PERMANENT_TOKEN || '',
+      webhookSecret: process.env.CAMPAY_WEBHOOK_SECRET || process.env.PAYMENT_WEBHOOK_SECRET || ''
+    };
+  },
+  // Legacy aliases kept so older env files still resolve.
   get mtnApi() {
-    return { base: process.env.MTN_API_BASE || '', key: process.env.MTN_API_KEY || '' };
+    return { base: this.mtnMomo.baseUrl, key: this.mtnMomo.subscriptionKey };
   },
   get orangeApi() {
-    return { base: process.env.ORANGE_API_BASE || '', key: process.env.ORANGE_API_KEY || '' };
+    return { base: this.orangeMoney.baseUrl, key: this.orangeMoney.merchantKey };
   }
 };
+
+export function providerWebhookSecret(provider) {
+  if (provider === 'mtn_momo' || provider === 'mtn') return config.mtnMomo.webhookSecret;
+  if (provider === 'orange_money' || provider === 'orange') return config.orangeMoney.webhookSecret;
+  if (provider === 'campay') return config.campay.webhookSecret;
+  return config.paymentWebhookSecret;
+}

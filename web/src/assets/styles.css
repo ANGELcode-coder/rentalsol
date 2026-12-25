@@ -44,9 +44,10 @@ h1, h2, h3 { line-height: 1.2; margin: 0 0 0.5rem; }
 .hero p { color: #f3efe6; }
 .kicker { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.75rem; color: var(--smooth-gold); }
 .search-bar { display: grid; gap: 0.6rem; margin-top: 1rem; }
-.search-bar input, .search-bar select, .filters input, .filters select, .stack input, .stack select, .stack textarea, .card input, .card select, .card textarea {
+.search-bar input, .search-bar select, .filters input, .filters select, .stack input:not([type='checkbox']), .stack select, .stack textarea, .card input:not([type='checkbox']), .card select, .card textarea {
   width: 100%; min-height: 46px; border: 1px solid var(--smooth-line); border-radius: 12px; padding: 0.7rem 0.8rem; background: white;
 }
+.stack input[type='checkbox'], .card input[type='checkbox'] { width: 18px; height: 18px; min-height: 18px; }
 .stack textarea, .card textarea { min-height: 110px; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0.7rem 1rem; border-radius: 12px; border: 0; background: var(--smooth-green); color: white; text-decoration: none; cursor: pointer; }
@@ -90,6 +91,16 @@ h1, h2, h3 { line-height: 1.2; margin: 0 0 0.5rem; }
 .auth-card { max-width: 480px; margin: 0 auto; }
 .quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
 .quick-card { background: white; border-radius: 16px; padding: 0.9rem; text-decoration: none; color: inherit; border: 1px solid var(--smooth-line); min-height: 92px; }
+.checkout-card { max-width: 520px; }
+.provider-pills { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.provider-pills button { min-height: 44px; border-radius: 999px; border: 1px solid var(--smooth-line); background: white; padding: 0.45rem 0.9rem; }
+.provider-pills button.active { background: var(--smooth-green); color: white; border-color: var(--smooth-green); }
+.receipt-grid { display: grid; gap: 0.6rem; margin: 0.8rem 0; }
+.receipt-grid dt { color: var(--smooth-muted); font-size: 0.85rem; }
+.receipt-grid dd { margin: 0; font-weight: 700; }
+.kyc-preview { width: 100%; min-height: 320px; border: 1px solid var(--smooth-line); border-radius: 12px; background: white; }
+.card img.kyc-preview-image { width: 100%; height: auto; max-height: 480px; object-fit: contain; background: white; border-radius: 12px; }
+.campay-toggle { display: flex; align-items: center; gap: 0.55rem; }
 
 @media (min-width: 760px) {
   .menu-toggle { display: none; }

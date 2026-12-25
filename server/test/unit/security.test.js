@@ -4,8 +4,11 @@ import { escapeRegex, regexContains } from '../../src/utils/escapeRegex.js';
 import {
   canManuallyConfirmPayment,
   signWebhookPayload,
-  verifyWebhookSignature
+  verifyWebhookSignature,
+  verifyWebhookTimestamp
 } from '../../src/utils/paymentSecurity.js';
+import { detectCameroonOperator, isValidCameroonMobile } from '../../src/services/payments/phone.js';
+import { nextPaymentStatus } from '../../src/services/payments/status.js';
 import { assertSeedAllowed } from '../../src/utils/seedGuard.js';
 import { parseCorsOrigins, resolveJwtSecret, redactMongoUri } from '../../src/config/index.js';
 import { resolveUploadVisibility, canAccessUpload } from '../../src/controllers/upload.controller.js';
@@ -45,6 +48,33 @@ describe('payment security helpers', () => {
     assert.equal(canManuallyConfirmPayment({ role: 'client', paymentSandbox: false }), false);
     assert.equal(canManuallyConfirmPayment({ role: 'client', paymentSandbox: true }), true);
     assert.equal(canManuallyConfirmPayment({ role: 'admin', paymentSandbox: false }), true);
+  });
+
+  it('rejects webhook timestamps outside the replay window', () => {
+    const now = Date.now();
+    assert.equal(verifyWebhookTimestamp('', 300, now), true);
+    assert.equal(verifyWebhookTimestamp(String(Math.floor(now / 1000)), 300, now), true);
+    assert.equal(verifyWebhookTimestamp(String(Math.floor(now / 1000) - 1000), 300, now), false);
+  });
+});
+
+describe('Cameroon phone and payment state helpers', () => {
+  it('validates Cameroon mobile numbers and detects the operator', () => {
+    assert.equal(isValidCameroonMobile('+237 670 123 456'), true);
+    assert.equal(isValidCameroonMobile('690123456'), true);
+    assert.equal(isValidCameroonMobile('+237 220 123 456'), false);
+    assert.equal(detectCameroonOperator('670123456'), 'mtn_momo');
+    assert.equal(detectCameroonOperator('+237691112233'), 'orange_money');
+  });
+
+  it('never downgrades a completed payment', () => {
+    assert.deepEqual(nextPaymentStatus('completed', 'FAILED'), {
+      status: 'completed',
+      changed: false,
+      paid: true
+    });
+    assert.equal(nextPaymentStatus('pending', 'SUCCESSFUL').status, 'completed');
+    assert.equal(nextPaymentStatus('pending', 'EXPIRED').status, 'expired');
   });
 });
 

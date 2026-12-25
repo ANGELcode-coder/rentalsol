@@ -5,7 +5,7 @@ import { signToken } from '../utils/token.js';
 import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok, created } from '../utils/response.js';
-import { sendPasswordResetEmail } from '../utils/mailer.js';
+import { sendPasswordResetEmail } from '../services/notifications.js';
 import { notifyUser } from '../utils/notify.js';
 
 const REGISTRABLE_ROLES = ['client', 'owner', 'agent', 'provider', 'employer'];

@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
 import api from '../services/api';
 import { SUPPORT_PHONE, SUPPORT_WHATSAPP, telLink, waLink } from '../utils/format';
+import { whatsappHref } from '../utils/whatsapp';
 import PendingBanner from './PendingBanner';
 
 export default function Layout() {
@@ -123,7 +124,7 @@ export default function Layout() {
         </div>
         <p className="fineprint">{t('footer.rights')}</p>
       </footer>
-      <a className="wa-fab" href={waLink(SUPPORT_WHATSAPP, 'Hello SMOOTH')} target="_blank" rel="noreferrer">
+      <a className="wa-fab" href={whatsappHref(SUPPORT_WHATSAPP, lang, 'support')} target="_blank" rel="noreferrer">
         WhatsApp
       </a>
     </div>

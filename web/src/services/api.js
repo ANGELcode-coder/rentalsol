@@ -36,6 +36,19 @@ export function uploadPathFromUrl(url) {
   return url;
 }
 
+export async function fetchPrivateBlobUrl(url) {
+  const token = localStorage.getItem('token');
+  const path = uploadPathFromUrl(url);
+  const response = await axios.get(`/api/v1${path.startsWith('/') ? path : `/${path}`}`, {
+    responseType: 'blob',
+    headers: {
+      Authorization: token ? `Bearer ${token}` : undefined,
+      'Accept-Language': getStoredLanguage()
+    }
+  });
+  return URL.createObjectURL(response.data);
+}
+
 export async function downloadPrivateFile(url, filename) {
   const token = localStorage.getItem('token');
   const path = uploadPathFromUrl(url);

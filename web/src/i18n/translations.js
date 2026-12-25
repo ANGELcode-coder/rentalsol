@@ -241,7 +241,50 @@ export const translations = {
       verify: 'Verify',
       unverify: 'Remove verification',
       updateStatus: 'Update status',
-      noAccess: 'This dashboard is not available for your role.'
+      noAccess: 'This dashboard is not available for your role.',
+      kyc: 'KYC review',
+      kycApprove: 'Approve KYC',
+      kycReject: 'Reject KYC',
+      kycNote: 'Review note',
+      kycPreview: 'Preview document',
+      pay: 'Pay with Mobile Money'
+    },
+    pay: {
+      title: 'Mobile Money checkout',
+      subtitle: 'Pay in XAF with MTN Mobile Money or Orange Money. Campay can collect both.',
+      phone: 'Cameroon mobile number',
+      phoneShort: 'Phone',
+      invalidPhone: 'Enter a Cameroon mobile number in the form +237 6XX XXX XXX.',
+      detectHint: 'We detect MTN or Orange from the number prefix.',
+      detected: {
+        mtn_momo: 'MTN Mobile Money number detected.',
+        orange_money: 'Orange Money number detected.'
+      },
+      providers: {
+        mtn: 'MTN Mobile Money',
+        orange: 'Orange Money',
+        mtn_momo: 'MTN Mobile Money',
+        orange_money: 'Orange Money',
+        campay: 'Campay'
+      },
+      campay: 'Use Campay aggregator (MTN and Orange)',
+      payNow: 'Pay with Mobile Money',
+      pendingHint: 'Approve the prompt on your phone. This page checks the payment status automatically.',
+      sandboxConfirm: 'Confirm sandbox payment',
+      openWallet: 'Open payment page',
+      receiptTitle: 'Payment receipt',
+      receiptThanks: 'Thank you. Keep this SMOOTH receipt for your records.',
+      reference: 'Reference',
+      provider: 'Provider',
+      transaction: 'Transaction ID',
+      loginHint: 'Log in to complete this payment.',
+      missingAmount: 'This checkout link is missing a valid amount.'
+    },
+    whatsapp: {
+      chat: 'Chat on WhatsApp',
+      enquiry: 'Ask on WhatsApp',
+      booking: 'WhatsApp about this booking',
+      concierge: 'WhatsApp concierge support'
     },
     listingForm: {
       title: 'Title',
@@ -288,7 +331,13 @@ export const translations = {
       rejected: 'Rejected',
       accepted: 'Accepted',
       new: 'New',
-      contacted: 'Contacted'
+      contacted: 'Contacted',
+      success: 'Paid',
+      failed: 'Failed',
+      expired: 'Expired',
+      processing: 'Processing',
+      approved: 'Approved',
+      none: 'None'
     },
     errors: {
       login: 'Could not log in. Check your email and password.',
@@ -540,7 +589,50 @@ export const translations = {
       verify: 'Vérifier',
       unverify: 'Retirer la vérification',
       updateStatus: 'Mettre à jour le statut',
-      noAccess: "Ce tableau n'est pas disponible pour votre rôle."
+      noAccess: "Ce tableau n'est pas disponible pour votre rôle.",
+      kyc: 'Revue KYC',
+      kycApprove: 'Approuver le KYC',
+      kycReject: 'Refuser le KYC',
+      kycNote: 'Note de revue',
+      kycPreview: 'Aperçu du document',
+      pay: 'Payer par Mobile Money'
+    },
+    pay: {
+      title: 'Paiement Mobile Money',
+      subtitle: 'Payez en XAF avec MTN Mobile Money ou Orange Money. Campay peut encaisser les deux.',
+      phone: 'Numéro mobile camerounais',
+      phoneShort: 'Téléphone',
+      invalidPhone: 'Saisissez un numéro mobile camerounais au format +237 6XX XXX XXX.',
+      detectHint: "Nous détectons MTN ou Orange à partir du préfixe.",
+      detected: {
+        mtn_momo: 'Numéro MTN Mobile Money détecté.',
+        orange_money: 'Numéro Orange Money détecté.'
+      },
+      providers: {
+        mtn: 'MTN Mobile Money',
+        orange: 'Orange Money',
+        mtn_momo: 'MTN Mobile Money',
+        orange_money: 'Orange Money',
+        campay: 'Campay'
+      },
+      campay: "Utiliser l'agrégateur Campay (MTN et Orange)",
+      payNow: 'Payer par Mobile Money',
+      pendingHint: 'Validez l’invite sur votre téléphone. Cette page vérifie le statut automatiquement.',
+      sandboxConfirm: 'Confirmer le paiement bac à sable',
+      openWallet: 'Ouvrir la page de paiement',
+      receiptTitle: 'Reçu de paiement',
+      receiptThanks: 'Merci. Conservez ce reçu SMOOTH.',
+      reference: 'Référence',
+      provider: 'Opérateur',
+      transaction: 'ID de transaction',
+      loginHint: 'Connectez-vous pour finaliser ce paiement.',
+      missingAmount: 'Ce lien de paiement n’a pas de montant valide.'
+    },
+    whatsapp: {
+      chat: 'Discuter sur WhatsApp',
+      enquiry: 'Demander sur WhatsApp',
+      booking: 'WhatsApp pour cette réservation',
+      concierge: 'Support conciergerie WhatsApp'
     },
     listingForm: {
       title: 'Titre',
@@ -587,7 +679,13 @@ export const translations = {
       rejected: 'Refusée',
       accepted: 'Acceptée',
       new: 'Nouvelle',
-      contacted: 'Contacté'
+      contacted: 'Contacté',
+      success: 'Payé',
+      failed: 'Échoué',
+      expired: 'Expiré',
+      processing: 'En cours',
+      approved: 'Approuvé',
+      none: 'Aucun'
     },
     errors: {
       login: 'Connexion impossible. Vérifiez e-mail et mot de passe.',

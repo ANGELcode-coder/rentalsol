@@ -13,7 +13,10 @@ export const publicLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: limiterResponse,
-  skip: (req) => skipInTest() || req.path === '/api/v1/payments/webhook'
+  skip: (req) =>
+    skipInTest() ||
+    req.path === '/api/v1/payments/webhook' ||
+    req.path.startsWith('/api/v1/payments/webhook/')
 });
 
 export const strictLimiter = rateLimit({
