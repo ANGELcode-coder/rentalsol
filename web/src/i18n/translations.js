@@ -247,6 +247,7 @@ export const translations = {
       kycReject: 'Reject KYC',
       kycNote: 'Review note',
       kycPreview: 'Preview document',
+      kycDownload: 'Download document',
       pay: 'Pay with Mobile Money'
     },
     pay: {
@@ -595,6 +596,7 @@ export const translations = {
       kycReject: 'Refuser le KYC',
       kycNote: 'Note de revue',
       kycPreview: 'Aperçu du document',
+      kycDownload: 'Télécharger le document',
       pay: 'Payer par Mobile Money'
     },
     pay: {

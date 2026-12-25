@@ -23,16 +23,39 @@ const paymentSchema = new mongoose.Schema(
     paymentUrl: { type: String, default: '' },
     gatewayResponse: { type: mongoose.Schema.Types.Mixed, default: null },
     webhookEventIds: { type: [String], default: [] },
+    // Orange Money callback secret. Never returned in public JSON.
+    providerMeta: {
+      type: {
+        notifToken: { type: String, default: '' }
+      },
+      default: () => ({}),
+      select: false
+    },
     paidAt: { type: Date, default: null },
     refundedAt: { type: Date, default: null },
     receiptUrl: { type: String, default: '' }
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: {
+      virtuals: true,
+      transform(_, ret) {
+        delete ret.providerMeta;
+        delete ret.webhookEventIds;
+        if (ret.gatewayResponse && typeof ret.gatewayResponse === 'object') {
+          delete ret.gatewayResponse.notifToken;
+          delete ret.gatewayResponse.notif_token;
+        }
+        return ret;
+      }
+    }
+  }
 );
 
 paymentSchema.index({ userId: 1, createdAt: -1 });
 paymentSchema.index({ status: 1 });
 paymentSchema.index({ provider: 1, status: 1 });
+paymentSchema.index({ 'providerMeta.notifToken': 1 }, { sparse: true });
 
 const Payment = mongoose.model('Payment', paymentSchema);
 export default Payment;

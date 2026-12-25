@@ -96,7 +96,7 @@ export default function PaymentReceiptPage() {
             </div>
             <div>
               <dt>{t('pay.transaction')}</dt>
-              <dd>{receipt.transactionId || '—'}</dd>
+              <dd>{receipt.transactionId || '-'}</dd>
             </div>
           </dl>
           <p className="notice">{t('pay.receiptThanks')}</p>

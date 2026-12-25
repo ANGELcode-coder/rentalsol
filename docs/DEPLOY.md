@@ -18,11 +18,12 @@ Copy `server/.env.example` and set at least:
 | `JWT_SECRET` | Long random string. The API refuses to boot without it. |
 | `CORS_ORIGINS` | Exact web origins, comma-separated. Example: `https://smooth.cm,https://www.smooth.cm` |
 | `FRONTEND_URL` | Public web origin used in password-reset emails |
+| `PUBLIC_API_URL` | Public API origin, for example `https://YOUR_API_HOST`. Used to build the Orange Money callback URL when `ORANGE_MONEY_NOTIF_URL` is empty. |
 | `MONGODB_URI` | Atlas URI |
 | `PAYMENT_SANDBOX=false` | Live collections. Sandbox simulation stays off. |
 | `PAYMENT_WEBHOOK_SECRET` | Shared HMAC fallback |
 | `MTN_MOMO_*` | Collection subscription key, API user, API key, `mtncameroon` |
-| `ORANGE_MONEY_*` | Client id/secret or auth header, merchant key, country `cm` |
+| `ORANGE_MONEY_*` | Client id/secret or auth header, merchant key, country `cm`. Set `ORANGE_MONEY_NOTIF_URL` to the public webhook URL. |
 | `CAMPAY_*` | Username/password or permanent token, webhook secret |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Password-reset mail |
 
@@ -32,7 +33,14 @@ Webhook URLs to register with providers:
 - `https://YOUR_API_HOST/api/v1/payments/webhook/orange_money`
 - `https://YOUR_API_HOST/api/v1/payments/webhook/campay`
 
-Each webhook must send an HMAC-SHA256 hex digest of the **raw** body in `X-Webhook-Signature`. Optional `X-Webhook-Timestamp` is checked against a 5-minute window.
+### Provider webhook authentication
+
+Live callbacks fail closed. An unsigned or unverifiable webhook returns **401** and does not change payment state.
+
+1. **HMAC (all providers).** Send an HMAC-SHA256 hex digest of the **raw** body in `X-Webhook-Signature` (or `X-Payment-Signature` / `X-Hub-Signature-256`). The digest must be even-length hex. Optional `X-Webhook-Timestamp` is checked against a 5-minute window. Use the provider secret (`MTN_MOMO_WEBHOOK_SECRET`, `ORANGE_MONEY_WEBHOOK_SECRET`, `CAMPAY_WEBHOOK_SECRET`) or the shared `PAYMENT_WEBHOOK_SECRET` fallback.
+2. **Orange Money `notif_token`.** Orange WebPay returns a `notif_token` at payment initiation. The API stores that token on the payment record and never includes it in public JSON. An Orange callback to `/api/v1/payments/webhook/orange_money` is accepted when **either** the HMAC is valid **or** the body `notif_token` matches the stored value (constant-time compare). A missing or wrong token is rejected with **401**.
+3. **Orange callback URL.** Set `ORANGE_MONEY_NOTIF_URL=https://YOUR_API_HOST/api/v1/payments/webhook/orange_money`, or set `PUBLIC_API_URL=https://YOUR_API_HOST` so the API can build that path. Do not rely on `FRONTEND_URL` for provider callbacks.
+4. **Idempotency.** Duplicate deliveries of the same event are ignored. Concurrent webhooks use an atomic status/`eventId` update so a payment is credited and notified once.
 
 If a live provider is called without credentials and `PAYMENT_SANDBOX=false`, the API returns **503**.
 
@@ -57,6 +65,8 @@ docker compose -f docker-compose.prod.yml up --build -d
 The API image runs as a non-root user and exposes a Docker healthcheck on `/api/v1/health`.
 
 ## 4. Web on Vercel
+
+> **Before the first Vercel deploy:** open `web/vercel.json` and replace every `https://YOUR_API_HOST` value with the real public API origin (for example `https://smooth-api.onrender.com`). Leaving the placeholder in place will send `/api` and `/uploads` to a host that does not exist.
 
 1. Set the Vercel project root to `web/`.
 2. Build command: `npm run build`. Output: `dist`.

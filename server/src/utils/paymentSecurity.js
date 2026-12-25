@@ -56,7 +56,8 @@ export function verifyWebhookSignature(rawBody, signatureHeader, secret) {
   }
 
   const provided = String(signatureHeader).replace(/^sha256=/i, '').trim();
-  if (!/^[0-9a-fA-F]+$/.test(provided)) return false;
+  // Buffer.from(hex) silently drops a trailing half-byte, so require even-length hex.
+  if (provided.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(provided)) return false;
 
   const expected = signWebhookPayload(rawBody, secret);
   const providedBuf = Buffer.from(provided, 'hex');
@@ -65,6 +66,20 @@ export function verifyWebhookSignature(rawBody, signatureHeader, secret) {
     return false;
   }
   return crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
+
+/**
+ * Constant-time comparison for Orange Money notif_token values.
+ * Fails closed when either side is missing or the lengths differ.
+ */
+export function verifyNotifToken(provided, stored) {
+  if (!provided || !stored) return false;
+  const providedBuf = Buffer.from(String(provided), 'utf8');
+  const storedBuf = Buffer.from(String(stored), 'utf8');
+  if (providedBuf.length === 0 || providedBuf.length !== storedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(providedBuf, storedBuf);
 }
 
 /**

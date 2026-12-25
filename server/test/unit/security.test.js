@@ -44,6 +44,12 @@ describe('payment security helpers', () => {
     assert.equal(verifyWebhookSignature(body, signWebhookPayload(body, secret), ''), false);
   });
 
+  it('rejects odd-length hex signatures so a trailing nibble cannot be ignored', () => {
+    const signature = signWebhookPayload(body, secret);
+    assert.equal(verifyWebhookSignature(body, `${signature}a`, secret), false);
+    assert.equal(verifyWebhookSignature(body, 'abc', secret), false);
+  });
+
   it('allows manual confirm only for admin or sandbox mode', () => {
     assert.equal(canManuallyConfirmPayment({ role: 'client', paymentSandbox: false }), false);
     assert.equal(canManuallyConfirmPayment({ role: 'client', paymentSandbox: true }), true);
