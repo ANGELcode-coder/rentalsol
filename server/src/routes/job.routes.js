@@ -7,7 +7,8 @@ const router = Router();
 // Public job browse
 router.get('/', jobs.listJobs);
 
-// Seeker: my applications (must be registered before /:id)
+// Employer/seeker collections (must be registered before /:id)
+router.get('/mine', requireAuth, requireRole('employer', 'admin'), jobs.myJobs);
 router.get('/mine/applications', requireAuth, jobs.myApplications);
 router.post('/:id/apply', requireAuth, requireActiveAccount, jobs.applyToJob);
 

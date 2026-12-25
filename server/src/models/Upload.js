@@ -12,7 +12,7 @@ const uploadSchema = new mongoose.Schema(
     originalName: { type: String, default: '' },
     mimeType: { type: String, default: '' },
     size: { type: Number, default: 0 },
-    visibility: { type: String, enum: ['public', 'private'], required: true, default: 'public' },
+    visibility: { type: String, enum: ['public', 'private'], required: true, default: 'private' },
     purpose: {
       type: String,
       enum: ['listing', 'avatar', 'kyc', 'cv', 'certificate', 'document', 'other'],

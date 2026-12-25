@@ -2,7 +2,7 @@ import path from 'node:path';
 import multer from 'multer';
 import fs from 'node:fs';
 import { v2 as cloudinary } from 'cloudinary';
-import { Upload } from '../models/index.js';
+import { Upload, Job, JobApplication } from '../models/index.js';
 import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok } from '../utils/response.js';
@@ -32,7 +32,7 @@ const ACCEPTED_EXTENSIONS = new Set([
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic']);
 const PRIVATE_PURPOSES = new Set(['kyc', 'cv', 'certificate', 'document']);
-const PUBLIC_PURPOSES = new Set(['listing', 'avatar']);
+const PUBLIC_PURPOSES = new Set(['listing', 'avatar', 'public']);
 
 const fileFilter = (_req, file, cb) => {
   const ext = path.extname(file.originalname).toLowerCase();
@@ -59,21 +59,68 @@ export function resolveUploadVisibility({ purpose, visibility, originalName, mim
   if (ext === '.pdf' || mimeType === 'application/pdf') {
     return { visibility: 'private', purpose: requestedPurpose || 'document' };
   }
-  if (PUBLIC_PURPOSES.has(requestedPurpose) || requestedVisibility === 'public') {
-    return { visibility: 'public', purpose: PUBLIC_PURPOSES.has(requestedPurpose) ? requestedPurpose : 'other' };
+  // Images stay private unless the caller names an explicit public purpose.
+  // This prevents accidental public exposure of KYC/CV photos uploaded without a purpose.
+  if (PUBLIC_PURPOSES.has(requestedPurpose)) {
+    return {
+      visibility: 'public',
+      purpose: requestedPurpose === 'public' ? 'other' : requestedPurpose
+    };
   }
   if (IMAGE_EXTENSIONS.has(ext)) {
-    return { visibility: 'public', purpose: requestedPurpose || 'other' };
+    return { visibility: 'private', purpose: requestedPurpose || 'document' };
   }
   return { visibility: 'private', purpose: 'document' };
 }
 
-export function canAccessUpload(uploadDoc, user) {
+function uploadIdString(uploadDoc) {
+  if (!uploadDoc?._id) return '';
+  return uploadDoc._id.toString();
+}
+
+function referencesUpload(value, uploadId) {
+  if (!value || !uploadId) return false;
+  const text = String(value);
+  return text === uploadId || text.includes(`/uploads/${uploadId}`) || text.endsWith(uploadId);
+}
+
+async function employerCanAccessCv(uploadDoc, user) {
+  if (!user || user.role !== 'employer') return false;
+  if (!['cv', 'certificate', 'document'].includes(uploadDoc.purpose)) return false;
+
+  const uploadId = uploadIdString(uploadDoc);
+  if (!uploadId) return false;
+
+  const applications = await JobApplication.find({
+    $or: [
+      { cvUrl: uploadId },
+      { cvUrl: `/api/v1/uploads/${uploadId}` },
+      { certificates: uploadId },
+      { certificates: `/api/v1/uploads/${uploadId}` }
+    ]
+  })
+    .select('jobId cvUrl certificates')
+    .lean();
+
+  const matching = applications.filter(
+    (application) =>
+      referencesUpload(application.cvUrl, uploadId) ||
+      (application.certificates || []).some((cert) => referencesUpload(cert, uploadId))
+  );
+  if (!matching.length) return false;
+
+  const jobIds = matching.map((application) => application.jobId);
+  const ownedJob = await Job.exists({ _id: { $in: jobIds }, employerId: user.id });
+  return Boolean(ownedJob);
+}
+
+export async function canAccessUpload(uploadDoc, user) {
   if (!uploadDoc) return false;
   if (uploadDoc.visibility === 'public') return true;
   if (!user) return false;
   if (user.role === 'admin') return true;
-  return uploadDoc.ownerId.toString() === user.id;
+  if (uploadDoc.ownerId.toString() === user.id) return true;
+  return employerCanAccessCv(uploadDoc, user);
 }
 
 async function storeToCloud(file, visibility) {
@@ -169,7 +216,7 @@ async function sendLocalFile(res, filePath, mimeType, downloadName) {
 export const getUpload = asyncHandler(async (req, res) => {
   const record = await Upload.findById(req.params.id);
   if (!record) throw errors.notFound('Upload not found');
-  if (!canAccessUpload(record, req.user)) {
+  if (!(await canAccessUpload(record, req.user))) {
     throw errors.forbidden('You do not have access to this file');
   }
 

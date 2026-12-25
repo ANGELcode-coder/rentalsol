@@ -58,6 +58,15 @@ Res 200: `{ user }`
 Query: `q, city, neighbourhood, type, status(rent|sale|short|long), category, minPrice, maxPrice, minBeds, maxBeds, amenities[], featured, verified, sort(rent|newest|price_asc|price_desc), page, limit`
 Res: `{ listings[], meta }`
 
+### GET /listings/mine *(owner|agent)*
+Own listings in any moderation state. Res: `{ listings[], meta }`
+
+### GET /listings/enquiries/mine *(owner|agent)*
+Incoming enquiries on the caller's listings. Res: `{ enquiries[] }`
+
+### GET /listings/enquiries/submitted *(auth)*
+Enquiries submitted by the caller. Res: `{ enquiries[] }`
+
 ### GET /listings/:id (public)
 Res 200: `{ listing, owner }`
 
@@ -163,6 +172,7 @@ Res 201: `{ job }`
 Body (multipart): `cv: File, certificates?: File[], message?`
 Res 201: `{ application }`
 
+### GET /jobs/mine *(employer)* — own postings
 ### GET /jobs/mine/applications *(seeker)* — track
 ### GET /jobs/:id/applications *(employer)* — review candidates
 
@@ -236,14 +246,19 @@ Res 201: `{ ticket, ref }`
 Accept: irrelevant but interact with restricted mime types for images/videos/docs.
 Body: `file: File`, optional `purpose` (`listing|avatar|kyc|cv|certificate|document`) and `visibility` (`public|private`)
 Res 200: `{ id, url, provider, size, visibility }`
-- Public bucket: images/videos for listings & profiles, served from `/uploads/public/...`.
-- **Private bucket:** identity/CV documents (KYC, passport, certificates, PDFs) — never served from public URLs. Fetch via `GET /uploads/:id` as the owner or an admin.
+- Public bucket: only when `purpose` is `listing`, `avatar`, or `public`. Served from `/uploads/public/...`.
+- **Private by default:** images without an explicit public purpose stay private, so KYC/CV photos cannot leak through `/uploads/public`.
+- **Private bucket:** identity/CV documents (KYC, passport, certificates, PDFs) — never served from public URLs. Fetch via `GET /uploads/:id` as the owner, an admin, or the employer who owns a job that received that CV.
 
 ---
 
 ## 13. Admin Dashboard
 
-- `GET /admin/stats` → `{ users, listings, providers, bookings, revenue, commissions, jobs, applications, concierge, transactions, complaints }`
+- `GET /admin/stats/overview` → platform headline numbers
+- `GET /admin/listings` / `PUT /admin/listings/:id/status` / `PUT /admin/listings/:id/verify`
+- `GET /admin/providers` / `PUT /admin/providers/:id/verify`
+- `GET /admin/concierge` — concierge oversight
+- `GET /admin/tickets` / `PUT /admin/tickets/:ref/status`
 - `GET /admin/reports?range=weekly|monthly` → CSV/JSON.
 
 ---

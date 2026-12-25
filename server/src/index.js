@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import app from './app.js';
-import { assertStartupConfig, config } from './config/index.js';
+import { assertStartupConfig, config, redactMongoUri } from './config/index.js';
 
 async function bootstrap() {
   try {
@@ -12,7 +12,7 @@ async function bootstrap() {
 
   try {
     await mongoose.connect(config.mongoUri, config.mongoOptions);
-    console.log('MongoDB connected:', config.mongoUri);
+    console.log('MongoDB connected:', redactMongoUri(config.mongoUri));
   } catch (err) {
     console.error('MongoDB connection failed:', err.message);
     if (config.env !== 'test') {

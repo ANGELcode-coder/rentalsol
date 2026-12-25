@@ -133,6 +133,25 @@ export const applyToJob = asyncHandler(async (req, res) => {
   return created(res, { application });
 });
 
+// GET /jobs/mine — employer tracks own postings
+export const myJobs = asyncHandler(async (req, res) => {
+  const { status, page = 1, limit = 50 } = req.query;
+  const filter = { employerId: req.user.id };
+  if (status) filter.status = status;
+
+  const total = await Job.countDocuments(filter);
+  const jobs = await Job.find(filter)
+    .sort({ createdAt: -1 })
+    .skip((page - 1) * limit)
+    .limit(Number(limit));
+
+  return ok(
+    res,
+    { jobs },
+    { page: Number(page), limit: Number(limit), total, pages: Math.ceil(total / limit) }
+  );
+});
+
 // GET /jobs/mine/applications — seeker tracks own applications
 export const myApplications = asyncHandler(async (req, res) => {
   const { page = 1, limit = 20 } = req.query;

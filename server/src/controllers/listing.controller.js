@@ -185,6 +185,40 @@ export const deleteListing = asyncHandler(async (req, res) => {
   return message(res, 'Listing deleted');
 });
 
+// ---- Owner/Agent: listings I manage (any moderation state) ----
+export const myListings = asyncHandler(async (req, res) => {
+  const { page = 1, limit = 50 } = req.query;
+  const filter = { ownerId: req.user.id };
+  const total = await Listing.countDocuments(filter);
+  const listings = await Listing.find(filter)
+    .sort({ updatedAt: -1 })
+    .skip((page - 1) * limit)
+    .limit(Number(limit));
+  return ok(
+    res,
+    { listings },
+    { page: Number(page), limit: Number(limit), total, pages: Math.ceil(total / limit) }
+  );
+});
+
+// ---- Owner/Agent: incoming enquiries on my listings ----
+export const myListingEnquiries = asyncHandler(async (req, res) => {
+  const listingIds = await Listing.find({ ownerId: req.user.id }).distinct('_id');
+  const enquiries = await Enquiry.find({ listingId: { $in: listingIds } })
+    .populate('listingId', 'title city neighbourhood')
+    .populate('userId', 'name phone email')
+    .sort({ createdAt: -1 });
+  return ok(res, { enquiries });
+});
+
+// ---- Client: enquiries I submitted ----
+export const mySubmittedEnquiries = asyncHandler(async (req, res) => {
+  const enquiries = await Enquiry.find({ userId: req.user.id })
+    .populate('listingId', 'title city neighbourhood price photos')
+    .sort({ createdAt: -1 });
+  return ok(res, { enquiries });
+});
+
 // ---- Owner stats ----
 export const listingStats = asyncHandler(async (req, res) => {
   const [total, active, rented, views, leads] = await Promise.all([
