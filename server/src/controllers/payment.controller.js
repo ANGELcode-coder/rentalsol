@@ -6,6 +6,12 @@ import { ok, created } from '../utils/response.js';
 import { generateRef } from '../utils/generateRef.js';
 import { PAYMENT_PROVIDERS, PAYMENT_STATUSES } from '../config/constants.js';
 import { config } from '../config/index.js';
+import { notifyUser } from '../utils/notify.js';
+import {
+  canManuallyConfirmPayment,
+  readSignatureHeader,
+  verifyWebhookSignature
+} from '../utils/paymentSecurity.js';
 
 // Signs an outgoing gateway request with the provider API key (HMAC)
 function signPayload(payload, key) {
@@ -23,6 +29,34 @@ async function callGateway(provider, payload) {
   const signature = signPayload(payload, creds.key);
   console.log(`[gateway:${provider}] sending signed request (dummy):`, { ...payload, signature: signature.slice(0, 16) });
   return { simulated: false, status: 'pending', externalId: `G-${Date.now()}` };
+}
+
+async function applyPaymentSideEffects(payment) {
+  if (payment.status === 'success') {
+    payment.receiptUrl = `/api/v1/payments/${payment.ref}/receipt`;
+    if (payment.bookingRef) {
+      await ServiceBooking.updateOne(
+        { ref: payment.bookingRef },
+        { paymentStatus: 'paid', paymentRef: payment.ref }
+      );
+    }
+    if (payment.conciergeRef) {
+      await ConciergeRequest.updateOne(
+        { ref: payment.conciergeRef },
+        { paymentStatus: 'paid', paymentRef: payment.ref }
+      );
+    }
+  }
+  if (payment.status === 'refunded') payment.refundedAt = new Date();
+}
+
+async function notifyPaymentStatus(payment) {
+  await notifyUser(payment.userId, {
+    type: 'payment',
+    title: 'Payment update',
+    message: `Payment ${payment.ref} is now ${payment.status}.`,
+    link: `/payments/${payment.ref}`
+  });
 }
 
 // POST /payments/initiate
@@ -77,41 +111,41 @@ export const initiatePayment = asyncHandler(async (req, res) => {
   return created(res, { payment, gateway: { simulated: gateway.simulated } });
 });
 
-// POST /payments/confirm — user confirms OTP (simulated; real flow via gateway)
+// POST /payments/confirm — sandbox/manual confirmation only
 export const confirmPayment = asyncHandler(async (req, res) => {
+  if (!canManuallyConfirmPayment({ role: req.user.role, paymentSandbox: config.paymentSandbox })) {
+    throw errors.forbidden('Payment confirmation requires provider verification');
+  }
+
   const { paymentRef } = req.body;
   if (!paymentRef) throw errors.validation('paymentRef is required');
 
-  const payment = await Payment.findOne({ ref: paymentRef, userId: req.user.id });
+  const filter = req.user.role === 'admin' ? { ref: paymentRef } : { ref: paymentRef, userId: req.user.id };
+  const payment = await Payment.findOne(filter);
   if (!payment) throw errors.notFound('Payment not found');
   if (payment.status === 'success') throw errors.conflict('Payment already successful');
   if (payment.status === 'refunded') throw errors.conflict('Payment was refunded');
 
-  // Simulated confirmation marks success and links the booking/concierge as paid.
   payment.status = 'success';
-  payment.receiptUrl = `/api/v1/payments/${payment.ref}/receipt`;
+  await applyPaymentSideEffects(payment);
   await payment.save();
-
-  if (payment.bookingRef) {
-    await ServiceBooking.updateOne(
-      { ref: payment.bookingRef },
-      { paymentStatus: 'paid', paymentRef: payment.ref }
-    );
-  }
-  if (payment.conciergeRef) {
-    await ConciergeRequest.updateOne(
-      { ref: payment.conciergeRef },
-      { paymentStatus: 'paid', paymentRef: payment.ref }
-    );
-  }
+  await notifyPaymentStatus(payment);
 
   return ok(res, { payment });
 });
 
-// POST /payments/webhook — provider callback (no auth, signed)
+// POST /payments/webhook — provider callback (no auth, HMAC-signed, fail closed)
 export const paymentWebhook = asyncHandler(async (req, res) => {
+  const signature = readSignatureHeader(req.headers);
+  const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body || {}));
+  if (!verifyWebhookSignature(rawBody, signature, config.paymentWebhookSecret)) {
+    return res.status(401).json({
+      success: false,
+      error: { code: 'UNAUTHORIZED', message: 'invalid webhook signature' }
+    });
+  }
+
   const { ref, status, transactionId } = req.body;
-  // In production verify HMAC signature from the gateway before trusting input.
   if (!ref || !PAYMENT_STATUSES.includes(status)) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION', message: 'invalid webhook payload' } });
   }
@@ -123,18 +157,9 @@ export const paymentWebhook = asyncHandler(async (req, res) => {
 
   payment.status = status;
   if (transactionId) payment.transactionId = transactionId;
-  if (status === 'success') payment.receiptUrl = `/api/v1/payments/${payment.ref}/receipt`;
-  if (status === 'refunded') payment.refundedAt = new Date();
+  await applyPaymentSideEffects(payment);
   await payment.save();
-
-  if (status === 'success') {
-    if (payment.bookingRef) {
-      await ServiceBooking.updateOne({ ref: payment.bookingRef }, { paymentStatus: 'paid', paymentRef: payment.ref });
-    }
-    if (payment.conciergeRef) {
-      await ConciergeRequest.updateOne({ ref: payment.conciergeRef }, { paymentStatus: 'paid', paymentRef: payment.ref });
-    }
-  }
+  await notifyPaymentStatus(payment);
 
   return res.status(200).json({ success: true, data: { received: true } });
 });

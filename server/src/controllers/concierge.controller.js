@@ -4,6 +4,7 @@ import { asyncHandler } from '../utils/apiError.js';
 import { ok, created } from '../utils/response.js';
 import { generateRef } from '../utils/generateRef.js';
 import { CONCIERGE_TYPES, REQUEST_STATUSES } from '../config/constants.js';
+import { notifyUser } from '../utils/notify.js';
 
 const ADMIN_STATUSES = [...REQUEST_STATUSES];
 
@@ -27,6 +28,13 @@ export const createConcierge = asyncHandler(async (req, res) => {
     time: time || '',
     cost: cost !== undefined ? Number(cost) : 0,
     status: 'submitted'
+  });
+
+  await notifyUser(req.user.id, {
+    type: 'concierge',
+    title: 'Concierge request submitted',
+    message: `Your request ${request.ref} was submitted.`,
+    link: `/concierge/${request.ref}`
   });
 
   return created(res, { request });
@@ -123,6 +131,24 @@ export const updateConciergeStatus = asyncHandler(async (req, res) => {
   request.status = status;
   if (status === 'completed') request.completedAt = new Date();
   await request.save();
+
+  await notifyUser(request.userId, {
+    type: 'concierge',
+    title: 'Concierge status updated',
+    message: `Request ${request.ref} is now ${status}.`,
+    link: `/concierge/${request.ref}`
+  });
+  if (request.assigneeId) {
+    const assignee = await ServiceProvider.findById(request.assigneeId).select('userId');
+    if (assignee?.userId && assignee.userId.toString() !== req.user.id) {
+      await notifyUser(assignee.userId, {
+        type: 'concierge',
+        title: 'Concierge assignment updated',
+        message: `Request ${request.ref} is now ${status}.`,
+        link: `/concierge/${request.ref}`
+      });
+    }
+  }
 
   return ok(res, { request });
 });

@@ -5,14 +5,15 @@ const limiterResponse = {
   error: { code: 'RATE_LIMITED', message: 'Too many requests, please try again later' }
 };
 
+const skipInTest = () => process.env.NODE_ENV === 'test';
+
 export const publicLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 300,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: limiterResponse,
-  // Provider-signed payment webhooks bypass the public limit
-  skip: (req) => req.path === '/api/v1/payments/webhook'
+  skip: (req) => skipInTest() || req.path === '/api/v1/payments/webhook'
 });
 
 export const strictLimiter = rateLimit({
@@ -20,7 +21,8 @@ export const strictLimiter = rateLimit({
   limit: 60,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: limiterResponse
+  message: limiterResponse,
+  skip: skipInTest
 });
 
 export const authLimiter = rateLimit({
@@ -28,5 +30,6 @@ export const authLimiter = rateLimit({
   limit: 15,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: limiterResponse
+  message: limiterResponse,
+  skip: skipInTest
 });

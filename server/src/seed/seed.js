@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { pathToFileURL } from 'node:url';
 import {
   User,
   Listing,
@@ -15,12 +16,14 @@ import {
   Enquiry,
   SupportTicket
 } from '../models/index.js';
+import { assertSeedAllowed } from '../utils/seedGuard.js';
 
 const { MONGODB_URI = 'mongodb://127.0.0.1:27017/smooth' } = process.env;
 
 const passwordHash = bcrypt.hashSync('Password123!', 10);
 
 async function seed() {
+  assertSeedAllowed();
   await mongoose.connect(MONGODB_URI);
   console.log('Connected.');
 
@@ -33,7 +36,7 @@ async function seed() {
   console.log('Cleared existing data.');
 
   // --- Users ---
-  const [admin, owner, owner2, agent, client, client2, janitor, caregiver, chef, employer, seeker] =
+  const [, owner, owner2, agent, client, client2, janitor, caregiver, chef, employer, seeker] =
     await User.create([
       { name: 'Admin SMOOTH', email: 'admin@smooth.cm', phone: '+237600000001', passwordHash, role: 'admin', verified: true },
       { name: 'Jean Mbarga', email: 'jean@smooth.cm', phone: '+237677000001', passwordHash, role: 'owner', verified: true, verificationBadge: 'property' },
@@ -49,7 +52,7 @@ async function seed() {
     ]);
 
   // --- Listings ---
-  const [l1, l2, l3, l4] = await Listing.create([
+  const [l1, l2] = await Listing.create([
     {
       ownerId: owner._id, title: '2-bedroom apartment in Bonapriso',
       description: 'Modern furnished apartment near Akwa, ideal for families.',
@@ -85,7 +88,7 @@ async function seed() {
   ]);
 
   // --- Service providers ---
-  const [pJanitor, pCaregiver, pChef] = await ServiceProvider.create([
+  const [pJanitor, pCaregiver] = await ServiceProvider.create([
     {
       userId: janitor._id, type: 'janitor', bio: 'Professional cleaning services in Douala.',
       skills: ['house_cleaning', 'deep_cleaning', 'offce_cleaning'], experienceYears: 4,
@@ -141,7 +144,7 @@ async function seed() {
   ]);
 
   // --- Jobs ---
-  const [job1, job2] = await Job.create([
+  const [job1] = await Job.create([
     {
       employerId: employer._id, title: 'Residential Cleaner', category: 'domestic',
       location: 'Douala', city: 'Douala', type: 'full_time',
@@ -217,13 +220,20 @@ async function seed() {
   ]);
 
   console.log('Seed complete. Sample accounts:');
-  console.log('  admin-admin@smooth.cm / owner-owner@smooth.cm / client-client@smooth.cm');
+  console.log('  admin@smooth.cm / jean@smooth.cm / claire@smooth.cm / agent@smooth.cm');
+  console.log('  pauline@smooth.cm / marc@smooth.cm / martine@smooth.cm / etienne@smooth.cm');
+  console.log('  amadou@smooth.cm / hr@kamga.cm / sonia@smooth.cm');
   console.log('  (all passwords: Password123!)');
   await mongoose.disconnect();
 }
 
-seed().catch(async (e) => {
-  console.error('Seed failed:', e);
-  await mongoose.disconnect();
-  process.exit(1);
-});
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  seed().catch(async (e) => {
+    console.error('Seed failed:', e.message || e);
+    await mongoose.disconnect().catch(() => {});
+    process.exit(1);
+  });
+}
+
+export { seed };

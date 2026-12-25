@@ -5,8 +5,7 @@ export function notFoundHandler(req, res, next) {
   next(new AppError(404, `Route not found: ${req.method} ${req.originalUrl}`, 'NOT_FOUND'));
 }
 
-export function errorHandler(err, req, res, next) {
-  // eslint-disable-next-line no-unused-vars
+export function errorHandler(err, _req, res, next) {
   void next;
 
   // Mongoose validation errors

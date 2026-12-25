@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Review, Listing, ServiceProvider, User } from '../models/index.js';
 import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
@@ -52,9 +53,11 @@ export const createReview = asyncHandler(async (req, res) => {
 export const targetReviews = asyncHandler(async (req, res) => {
   const { targetType, targetId } = req.params;
   if (!REVIEW_TARGETS.includes(targetType)) throw errors.validation('Invalid targetType');
+  if (!mongoose.isValidObjectId(targetId)) throw errors.validation('Invalid targetId');
   const { page = 1, limit = 20 } = req.query;
 
-  const filter = { targetType, targetId, status: 'active' };
+  // Aggregate $match does not cast strings to ObjectId the way find() does.
+  const filter = { targetType, targetId: new mongoose.Types.ObjectId(targetId), status: 'active' };
   const total = await Review.countDocuments(filter);
   const reviews = await Review.find(filter)
     .populate('userId', 'name avatar')
