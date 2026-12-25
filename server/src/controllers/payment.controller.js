@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Payment, ServiceBooking, ConciergeRequest } from '../models/index.js';
 import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
@@ -10,6 +11,7 @@ import {
   canManuallyConfirmPayment,
   readSignatureHeader,
   readTimestampHeader,
+  verifyNotifToken,
   verifyWebhookSignature,
   verifyWebhookTimestamp
 } from '../utils/paymentSecurity.js';
@@ -21,8 +23,70 @@ import {
   nextPaymentStatus
 } from '../services/payments/index.js';
 
+function amountsMatch(left, right) {
+  return Number(left) === Number(right);
+}
+
+function coversAmount(paid, expected) {
+  return Number(paid) >= Number(expected);
+}
+
+async function resolveLinkedPaymentAmount({ bookingRef, conciergeRef, amount, user }) {
+  let canonicalAmount = amount === undefined || amount === null || amount === '' ? null : Number(amount);
+
+  if (bookingRef) {
+    const booking = await ServiceBooking.findOne({ ref: bookingRef });
+    if (!booking) throw errors.notFound('Linked booking not found');
+    if (booking.customerId.toString() !== user.id && user.role !== 'admin') {
+      throw errors.forbidden('Booking does not belong to you');
+    }
+    if (Number(booking.price) > 0) {
+      if (canonicalAmount !== null && !amountsMatch(canonicalAmount, booking.price)) {
+        throw errors.badRequest('amount does not match the linked booking price');
+      }
+      canonicalAmount = Number(booking.price);
+    }
+  }
+
+  if (conciergeRef) {
+    const request = await ConciergeRequest.findOne({ ref: conciergeRef });
+    if (!request) throw errors.notFound('Linked concierge request not found');
+    if (request.userId.toString() !== user.id && user.role !== 'admin') {
+      throw errors.forbidden('Concierge request does not belong to you');
+    }
+    if (Number(request.cost) > 0) {
+      if (canonicalAmount !== null && !amountsMatch(canonicalAmount, request.cost)) {
+        throw errors.badRequest('amount does not match the linked concierge cost');
+      }
+      canonicalAmount = Number(request.cost);
+    }
+  }
+
+  if (canonicalAmount === null || !Number.isFinite(canonicalAmount) || canonicalAmount <= 0) {
+    throw errors.validation('valid amount is required');
+  }
+
+  return canonicalAmount;
+}
+
+async function assertPaymentCoversLinkedRecords(payment) {
+  if (payment.bookingRef) {
+    const booking = await ServiceBooking.findOne({ ref: payment.bookingRef });
+    if (booking && Number(booking.price) > 0 && !coversAmount(payment.amount, booking.price)) {
+      throw errors.badRequest('payment amount does not cover the linked booking price');
+    }
+  }
+  if (payment.conciergeRef) {
+    const request = await ConciergeRequest.findOne({ ref: payment.conciergeRef });
+    if (request && Number(request.cost) > 0 && !coversAmount(payment.amount, request.cost)) {
+      throw errors.badRequest('payment amount does not cover the linked concierge cost');
+    }
+  }
+}
+
 async function applyPaymentSideEffects(payment) {
   if (isPaidStatus(payment.status)) {
+    await assertPaymentCoversLinkedRecords(payment);
     payment.receiptUrl = `/api/v1/payments/${payment.ref}/receipt`;
     if (!payment.paidAt) payment.paidAt = new Date();
     if (payment.bookingRef) {
@@ -66,21 +130,37 @@ function extractWebhookFields(body = {}) {
     body.operator_reference ||
     body.reference ||
     '';
-  const eventId = body.eventId || body.event_id || body.notif_token || '';
-  return { ref: String(ref || ''), status: String(status || ''), transactionId: String(transactionId || ''), eventId: String(eventId || '') };
+  const notifToken = body.notif_token || body.notifToken || '';
+  // Never persist the raw Orange notif_token as a webhook event id.
+  const hashedNotifEvent = notifToken
+    ? `orange:${crypto.createHash('sha256').update(String(notifToken)).digest('hex')}`
+    : '';
+  const eventId = body.eventId || body.event_id || hashedNotifEvent || '';
+  return {
+    ref: String(ref || ''),
+    status: String(status || ''),
+    transactionId: String(transactionId || ''),
+    eventId: String(eventId || ''),
+    notifToken: String(notifToken || '')
+  };
 }
 
-async function findPaymentForWebhook({ ref, transactionId }) {
+async function findPaymentForWebhook({ ref, transactionId, notifToken }) {
+  const selectHidden = '+providerMeta';
   if (ref) {
     const byRef = await Payment.findOne({
       $or: [{ ref }, { providerReference: ref }, { transactionId: ref }]
-    });
+    }).select(selectHidden);
     if (byRef) return byRef;
   }
   if (transactionId) {
-    return Payment.findOne({
+    const byTxn = await Payment.findOne({
       $or: [{ transactionId }, { providerReference: transactionId }, { ref: transactionId }]
-    });
+    }).select(selectHidden);
+    if (byTxn) return byTxn;
+  }
+  if (notifToken) {
+    return Payment.findOne({ 'providerMeta.notifToken': notifToken }).select(selectHidden);
   }
   return null;
 }
@@ -92,21 +172,48 @@ async function applyWebhookTransition(payment, { status, transactionId, eventId 
 
   const transition = nextPaymentStatus(payment.status, status);
   if (!transition.changed) {
-    if (eventId && !payment.webhookEventIds.includes(eventId)) {
-      payment.webhookEventIds.push(eventId);
-      await payment.save();
+    if (eventId) {
+      const marked = await Payment.findOneAndUpdate(
+        { _id: payment._id, webhookEventIds: { $ne: eventId } },
+        { $addToSet: { webhookEventIds: eventId } },
+        { returnDocument: 'after' }
+      );
+      return { payment: marked || payment, duplicate: true };
     }
     return { payment, duplicate: true };
   }
 
+  if (isPaidStatus(transition.status)) {
+    await assertPaymentCoversLinkedRecords(payment);
+  }
+
   const wasPaid = isPaidStatus(payment.status);
-  payment.status = transition.status;
-  if (transactionId) payment.transactionId = transactionId;
-  if (eventId) payment.webhookEventIds.push(eventId);
-  await applyPaymentSideEffects(payment);
-  await payment.save();
-  if (!wasPaid) await notifyPaymentStatus(payment);
-  return { payment, duplicate: false };
+  const filter = { _id: payment._id, status: payment.status };
+  if (eventId) filter.webhookEventIds = { $ne: eventId };
+
+  const setFields = { status: transition.status };
+  if (transactionId) setFields.transactionId = transactionId;
+  if (isPaidStatus(transition.status)) {
+    setFields.receiptUrl = `/api/v1/payments/${payment.ref}/receipt`;
+    setFields.paidAt = payment.paidAt || new Date();
+  }
+  if (transition.status === 'refunded') {
+    setFields.refundedAt = new Date();
+  }
+
+  const update = { $set: setFields };
+  if (eventId) update.$addToSet = { webhookEventIds: eventId };
+
+  const updated = await Payment.findOneAndUpdate(filter, update, { returnDocument: 'after' });
+  if (!updated) {
+    const latest = await Payment.findById(payment._id);
+    return { payment: latest || payment, duplicate: true };
+  }
+
+  await applyPaymentSideEffects(updated);
+  await updated.save();
+  if (!wasPaid) await notifyPaymentStatus(updated);
+  return { payment: updated, duplicate: false };
 }
 
 function rejectWebhook(res, message = 'invalid webhook signature') {
@@ -117,29 +224,47 @@ function rejectWebhook(res, message = 'invalid webhook signature') {
   });
 }
 
+function isOrangeMoneyPayment(provider, payment) {
+  const expected = canonicalizeProvider(provider);
+  const actual = canonicalizeProvider(payment?.provider);
+  return expected === 'orange_money' || actual === 'orange_money' || payment?.provider === 'orange';
+}
+
 async function handleSignedWebhook(req, res, provider) {
   const secret = provider ? providerWebhookSecret(provider) : config.paymentWebhookSecret;
   const signature = readSignatureHeader(req.headers);
   const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body || {}));
-
-  if (!verifyWebhookSignature(rawBody, signature, secret)) {
-    return rejectWebhook(res);
-  }
+  const hmacOk = verifyWebhookSignature(rawBody, signature, secret);
 
   const timestamp = readTimestampHeader(req.headers);
-  if (!verifyWebhookTimestamp(timestamp, config.paymentWebhookMaxSkewSec)) {
+  if (hmacOk && !verifyWebhookTimestamp(timestamp, config.paymentWebhookMaxSkewSec)) {
     return rejectWebhook(res, 'webhook timestamp is outside the allowed window');
   }
 
   const fields = extractWebhookFields(req.body || {});
-  if (!fields.ref && !fields.transactionId) {
+  const payment =
+    fields.ref || fields.transactionId || fields.notifToken ? await findPaymentForWebhook(fields) : null;
+  const orangeCallback = isOrangeMoneyPayment(provider, payment);
+  const orangeOk =
+    !hmacOk &&
+    orangeCallback &&
+    payment &&
+    verifyNotifToken(fields.notifToken, payment.providerMeta?.notifToken);
+
+  if (!hmacOk && !orangeOk) {
+    return rejectWebhook(
+      res,
+      orangeCallback ? 'invalid webhook signature or notif_token' : 'invalid webhook signature'
+    );
+  }
+
+  if (!fields.ref && !fields.transactionId && !fields.notifToken) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION', message: 'invalid webhook payload' } });
   }
   if (!fields.status) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION', message: 'invalid webhook payload' } });
   }
 
-  const payment = await findPaymentForWebhook(fields);
   if (!payment) {
     return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'payment not found' } });
   }
@@ -165,28 +290,19 @@ export const initiatePayment = asyncHandler(async (req, res) => {
   if (!PAYMENT_PROVIDERS.includes(provider)) {
     throw errors.validation('provider must be mtn_momo, orange_money, campay, mtn, or orange', { provider: 'invalid' });
   }
-  if (amount === undefined || Number(amount) <= 0) throw errors.validation('valid amount is required');
   if (!phone) throw errors.validation('phone is required');
 
-  if (bookingRef) {
-    const booking = await ServiceBooking.findOne({ ref: bookingRef });
-    if (!booking) throw errors.notFound('Linked booking not found');
-    if (booking.customerId.toString() !== req.user.id && req.user.role !== 'admin') {
-      throw errors.forbidden('Booking does not belong to you');
-    }
-  }
-  if (conciergeRef) {
-    const req2 = await ConciergeRequest.findOne({ ref: conciergeRef });
-    if (!req2) throw errors.notFound('Linked concierge request not found');
-    if (req2.userId.toString() !== req.user.id && req.user.role !== 'admin') {
-      throw errors.forbidden('Concierge request does not belong to you');
-    }
-  }
+  const verifiedAmount = await resolveLinkedPaymentAmount({
+    bookingRef,
+    conciergeRef,
+    amount,
+    user: req.user
+  });
 
   const paymentRef = generateRef('PAY');
   const gateway = await initiateProviderPayment({
     provider,
-    amount: Number(amount),
+    amount: verifiedAmount,
     phone,
     reference: paymentRef,
     description: description || '',
@@ -197,7 +313,7 @@ export const initiatePayment = asyncHandler(async (req, res) => {
     ref: paymentRef,
     userId: req.user.id,
     provider: gateway.provider,
-    amount: Number(amount),
+    amount: verifiedAmount,
     bookingRef: bookingRef || '',
     conciergeRef: conciergeRef || '',
     description: description || '',
@@ -206,6 +322,7 @@ export const initiatePayment = asyncHandler(async (req, res) => {
     transactionId: gateway.externalId || '',
     providerReference: gateway.providerReference || gateway.externalId || '',
     paymentUrl: gateway.paymentUrl || '',
+    providerMeta: gateway.notifToken ? { notifToken: gateway.notifToken } : {},
     gatewayResponse: {
       simulated: gateway.simulated,
       ussdCode: gateway.ussdCode || '',

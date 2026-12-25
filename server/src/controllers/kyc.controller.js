@@ -53,7 +53,7 @@ export const listKyc = asyncHandler(async (req, res) => {
 });
 
 export const reviewKyc = asyncHandler(async (req, res) => {
-  const { status, note } = req.body;
+  const { status, note, activateAccount } = req.body;
   if (!['approved', 'rejected'].includes(status)) {
     throw errors.validation('status must be approved or rejected', { status: 'invalid' });
   }
@@ -68,7 +68,14 @@ export const reviewKyc = asyncHandler(async (req, res) => {
   user.kycReviewNote = note || '';
   user.kycReviewedAt = new Date();
   user.kycReviewedBy = req.user.id;
-  if (status === 'approved') user.verified = true;
+  if (status === 'approved') {
+    user.verified = true;
+    const shouldActivate =
+      activateAccount === undefined ? user.status === 'pending' : Boolean(activateAccount);
+    if (shouldActivate && user.status === 'pending') {
+      user.status = 'active';
+    }
+  }
   await user.save();
 
   await notifyUser(user._id, {

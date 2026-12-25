@@ -812,6 +812,8 @@ function AdminDashboard() {
   const [kycNote, setKycNote] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
   const [previewType, setPreviewType] = useState('');
+  const [previewDoc, setPreviewDoc] = useState(null);
+  const [downloadBusy, setDownloadBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -1020,6 +1022,27 @@ function AdminDashboard() {
                   </a>
                 </object>
               )}
+              {previewDoc ? (
+                <div className="row">
+                  <button
+                    className="btn small"
+                    type="button"
+                    disabled={downloadBusy}
+                    onClick={async () => {
+                      setDownloadBusy(true);
+                      try {
+                        await downloadPrivateFile(previewDoc.url, previewDoc.originalName || 'kyc-document');
+                      } catch (err) {
+                        setError(apiErrorMessage(err, t('common.error')));
+                      } finally {
+                        setDownloadBusy(false);
+                      }
+                    }}
+                  >
+                    {downloadBusy ? t('common.loading') : t('dashboard.kycDownload')}
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : null}
           {kycQueue.map((item) => (
@@ -1038,6 +1061,7 @@ function AdminDashboard() {
                       const blobUrl = await fetchPrivateBlobUrl(doc.url);
                       setPreviewType(doc.mimeType || '');
                       setPreviewUrl(blobUrl);
+                      setPreviewDoc({ url: doc.url, originalName: doc.originalName || 'kyc-document' });
                     }}
                   >
                     {t('dashboard.kycPreview')}: {doc.originalName || 'KYC'}

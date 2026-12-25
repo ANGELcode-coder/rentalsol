@@ -194,7 +194,7 @@ Sandbox/manual confirmation is allowed only when `PAYMENT_SANDBOX=true` or the c
 
 ### POST /payments/webhook *(provider → platform)*
 ### POST /payments/webhook/:provider *(mtn_momo|orange_money|campay)*
-Provider-signed callback; no JWT. The raw body must be HMAC-SHA256 signed with the provider webhook secret (or `PAYMENT_WEBHOOK_SECRET`) and sent as `X-Webhook-Signature` (or `X-Payment-Signature` / `X-Hub-Signature-256`). Optional `X-Webhook-Timestamp` is rejected outside a 5-minute window. Unsigned or invalid signatures return 401. Transitions are idempotent: `pending` → `completed` | `failed` | `expired`. A completed payment is never downgraded or credited twice.
+Provider-signed callback; no JWT. The raw body must be HMAC-SHA256 signed with the provider webhook secret (or `PAYMENT_WEBHOOK_SECRET`) and sent as even-length hex in `X-Webhook-Signature` (or `X-Payment-Signature` / `X-Hub-Signature-256`). Optional `X-Webhook-Timestamp` is rejected outside a 5-minute window. Orange Money callbacks may alternatively present the `notif_token` issued at initiation; the API compares it to the stored token and never returns that token in public JSON. Unsigned or invalid credentials return 401. Transitions are idempotent and atomic: `pending` → `completed` | `failed` | `expired`. A completed payment is never downgraded or credited twice.
 Res 200: `{ received: true }`
 
 ### GET /payments/:ref *(auth)*
@@ -263,7 +263,7 @@ Res 200: `{ id, url, provider, size, visibility }`
 - `GET /admin/providers` / `PUT /admin/providers/:id/verify`
 - `GET /admin/concierge` — concierge oversight
 - `GET /admin/kyc?status=pending|approved|rejected|all` — KYC review queue
-- `PATCH /admin/kyc/:userId` — `{ status: approved|rejected, note? }`
+- `PATCH /admin/kyc/:userId` — `{ status: approved|rejected, note?, activateAccount? }`. Approving KYC sets `verified: true`. When `activateAccount` is omitted, a `pending` account is moved to `active`.
 - `GET /admin/tickets` / `PUT /admin/tickets/:ref/status`
 - `GET /admin/reports?range=weekly|monthly` → CSV/JSON.
 

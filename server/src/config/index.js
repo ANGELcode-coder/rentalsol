@@ -88,6 +88,9 @@ export const config = {
   get frontendUrl() {
     return process.env.FRONTEND_URL || 'http://localhost:3000';
   },
+  get publicApiUrl() {
+    return process.env.PUBLIC_API_URL || '';
+  },
   smtp: {
     get host() {
       return process.env.SMTP_HOST || '';

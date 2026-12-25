@@ -112,7 +112,7 @@ export default function MobileMoneyCheckout({
           </div>
           <div>
             <dt>{t('pay.transaction')}</dt>
-            <dd>{receipt.transactionId || '—'}</dd>
+            <dd>{receipt.transactionId || '-'}</dd>
           </div>
         </dl>
         <p className="notice">{t('pay.receiptThanks')}</p>

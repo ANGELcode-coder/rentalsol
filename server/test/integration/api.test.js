@@ -2,7 +2,7 @@ import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import app from '../../src/app.js';
-import { Listing, Review, Payment, Notification, Job, JobApplication } from '../../src/models/index.js';
+import { Listing, Review, Payment, Notification, Job, JobApplication, User, ServiceBooking, ConciergeRequest } from '../../src/models/index.js';
 import { signWebhookPayload } from '../../src/utils/paymentSecurity.js';
 import {
   startMemoryMongo,
@@ -401,6 +401,191 @@ describe('API integration', () => {
       .get(unlabeled.body.data.url)
       .set('Authorization', `Bearer ${employer.token}`);
     assert.equal(imageDownload.status, 403);
+  });
+
+  it('binds initiatePayment to the linked booking or concierge amount', async () => {
+    const client = await createUser({ email: 'amount-bind@smooth.cm' });
+    const bookingRes = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        serviceType: 'cleaning',
+        date: '2026-10-01',
+        price: 20000,
+        city: 'Douala'
+      });
+    assert.equal(bookingRes.status, 201);
+    const bookingRef = bookingRes.body.data.booking.ref;
+
+    const mismatch = await request(app)
+      .post('/api/v1/payments/initiate')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        provider: 'mtn_momo',
+        amount: 500,
+        phone: '+237 670 123 456',
+        bookingRef
+      });
+    assert.equal(mismatch.status, 400);
+
+    const matched = await request(app)
+      .post('/api/v1/payments/initiate')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        provider: 'mtn_momo',
+        amount: 20000,
+        phone: '+237 670 123 456',
+        bookingRef
+      });
+    assert.equal(matched.status, 201);
+    assert.equal(matched.body.data.payment.amount, 20000);
+
+    const omitted = await request(app)
+      .post('/api/v1/payments/initiate')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        provider: 'mtn_momo',
+        phone: '+237 670 123 456',
+        bookingRef
+      });
+    assert.equal(omitted.status, 201);
+    assert.equal(omitted.body.data.payment.amount, 20000);
+
+    const conciergeRes = await request(app)
+      .post('/api/v1/concierge')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({ type: 'airport', details: 'Pickup at DLA', cost: 15000 });
+    assert.equal(conciergeRes.status, 201);
+    const conciergeRef = conciergeRes.body.data.request.ref;
+
+    const conciergeMismatch = await request(app)
+      .post('/api/v1/payments/initiate')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        provider: 'orange_money',
+        amount: 1,
+        phone: '+237 690 123 456',
+        conciergeRef
+      });
+    assert.equal(conciergeMismatch.status, 400);
+
+    const conciergeOk = await request(app)
+      .post('/api/v1/payments/initiate')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        provider: 'orange_money',
+        phone: '+237 690 123 456',
+        conciergeRef
+      });
+    assert.equal(conciergeOk.status, 201);
+    assert.equal(conciergeOk.body.data.payment.amount, 15000);
+
+    const storedBooking = await ServiceBooking.findOne({ ref: bookingRef });
+    const storedConcierge = await ConciergeRequest.findOne({ ref: conciergeRef });
+    assert.equal(storedBooking.price, 20000);
+    assert.equal(storedConcierge.cost, 15000);
+  });
+
+  it('accepts an Orange Money webhook with a valid notif_token and rejects a bad token', async () => {
+    const client = await createUser({ email: 'orange-notif@smooth.cm' });
+    const payment = await Payment.create({
+      ref: 'PAY-ORANGE-NOTIF',
+      userId: client.user._id,
+      provider: 'orange_money',
+      amount: 8000,
+      phone: '237690000099',
+      status: 'pending',
+      providerMeta: { notifToken: 'orange-notif-token-valid' }
+    });
+
+    const missing = await request(app)
+      .post('/api/v1/payments/webhook/orange_money')
+      .send({ ref: payment.ref, status: 'SUCCESS' });
+    assert.equal(missing.status, 401);
+
+    const invalid = await request(app)
+      .post('/api/v1/payments/webhook/orange_money')
+      .send({ ref: payment.ref, status: 'SUCCESS', notif_token: 'wrong-token' });
+    assert.equal(invalid.status, 401);
+
+    const stillPending = await Payment.findOne({ ref: payment.ref });
+    assert.equal(stillPending.status, 'pending');
+
+    const accepted = await request(app)
+      .post('/api/v1/payments/webhook/orange_money')
+      .send({
+        ref: payment.ref,
+        status: 'SUCCESS',
+        txnid: 'OM-TX-1',
+        notif_token: 'orange-notif-token-valid'
+      });
+    assert.equal(accepted.status, 200);
+
+    const updated = await Payment.findOne({ ref: payment.ref });
+    assert.equal(updated.status, 'completed');
+
+    const fetched = await request(app)
+      .get(`/api/v1/payments/${payment.ref}`)
+      .set('Authorization', `Bearer ${client.token}`);
+    assert.equal(fetched.status, 200);
+    const serialized = JSON.stringify(fetched.body);
+    assert.equal(serialized.includes('orange-notif-token-valid'), false);
+    assert.equal(fetched.body.data.payment.providerMeta, undefined);
+  });
+
+  it('rejects an odd-length hex webhook signature with 401', async () => {
+    const client = await createUser({ email: 'odd-hex@smooth.cm' });
+    const payment = await Payment.create({
+      ref: 'PAY-ODD-HEX',
+      userId: client.user._id,
+      provider: 'mtn_momo',
+      amount: 9000,
+      phone: '237670000099',
+      status: 'pending'
+    });
+
+    const payload = { ref: payment.ref, status: 'SUCCESSFUL' };
+    const raw = JSON.stringify(payload);
+    const signature = signWebhookPayload(raw, process.env.PAYMENT_WEBHOOK_SECRET);
+    const odd = await request(app)
+      .post('/api/v1/payments/webhook/mtn_momo')
+      .set('Content-Type', 'application/json')
+      .set('X-Webhook-Signature', `${signature}a`)
+      .send(raw);
+    assert.equal(odd.status, 401);
+
+    const stored = await Payment.findOne({ ref: payment.ref });
+    assert.equal(stored.status, 'pending');
+  });
+
+  it('activates a pending account when admin KYC approval succeeds', async () => {
+    const owner = await createUser({
+      email: 'kyc-activate@smooth.cm',
+      role: 'owner',
+      status: 'pending',
+      verified: false
+    });
+    const admin = await createUser({ email: 'kyc-activate-admin@smooth.cm', role: 'admin' });
+
+    const uploaded = await request(app)
+      .post('/api/v1/uploads')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .field('purpose', 'kyc')
+      .attach('file', Buffer.from('%PDF-1.4 kyc-activate'), 'national-id.pdf');
+    assert.equal(uploaded.status, 200);
+
+    const approved = await request(app)
+      .patch(`/api/v1/admin/kyc/${owner.user._id}`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ status: 'approved', note: 'Documents match' });
+    assert.equal(approved.status, 200);
+    assert.equal(approved.body.data.submission.kycStatus, 'approved');
+    assert.equal(approved.body.data.submission.status, 'active');
+
+    const stored = await User.findById(owner.user._id);
+    assert.equal(stored.status, 'active');
+    assert.equal(stored.verified, true);
+    assert.equal(stored.kycStatus, 'approved');
   });
 
   it('exposes GET /concierge/:ref in the live router', async () => {

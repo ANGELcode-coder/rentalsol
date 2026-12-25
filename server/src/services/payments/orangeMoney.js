@@ -42,10 +42,21 @@ function webpayPath() {
   return `/orange-money-webpay/${country}/v1`;
 }
 
+export function resolveOrangeNotifUrl() {
+  const creds = config.orangeMoney;
+  if (creds.notifUrl) return creds.notifUrl.replace(/\/$/, '');
+  const publicApi = String(config.publicApiUrl || '').replace(/\/$/, '');
+  if (publicApi) return `${publicApi}/api/v1/payments/webhook/orange_money`;
+  throw new Error(
+    'Orange Money callback URL is not configured. Set ORANGE_MONEY_NOTIF_URL or PUBLIC_API_URL.'
+  );
+}
+
 export async function initiateOrangePayment({ amount, reference, description, lang = 'fr' }) {
   const creds = config.orangeMoney;
   const token = await getAccessToken();
   const frontend = config.frontendUrl.replace(/\/$/, '');
+  const notifUrl = resolveOrangeNotifUrl();
   const result = await requestJson(`${creds.baseUrl.replace(/\/$/, '')}${webpayPath()}/webpayment`, {
     method: 'POST',
     headers: {
@@ -60,7 +71,7 @@ export async function initiateOrangePayment({ amount, reference, description, la
       amount: Number(amount),
       return_url: creds.returnUrl || `${frontend}/payments/${reference}`,
       cancel_url: creds.cancelUrl || `${frontend}/payments/${reference}`,
-      notif_url: creds.notifUrl || `${frontend.replace('3000', '5000')}/api/v1/payments/webhook/orange_money`,
+      notif_url: notifUrl,
       lang,
       reference: description || `SMOOTH ${reference}`
     }
@@ -79,8 +90,7 @@ export async function initiateOrangePayment({ amount, reference, description, la
     notifToken: result.data.notif_token || '',
     gatewayResponse: {
       payToken: result.data.pay_token,
-      paymentUrl: result.data.payment_url,
-      notifToken: result.data.notif_token
+      paymentUrl: result.data.payment_url
     }
   };
 }
