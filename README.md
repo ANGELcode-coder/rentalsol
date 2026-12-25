@@ -29,6 +29,23 @@ smooth/
 ```
 Requires: Node.js >= 18, MongoDB, Flutter SDK.
 
+## Run locally
+
+```bash
+# API
+cd server && npm install && npm run dev
+
+# Web
+cd web && npm install && npm run dev
+
+# Mobile (Android emulator default API host)
+cd mobile
+flutter pub get
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5000/api/v1
+```
+
+iOS Simulator: use `http://127.0.0.1:5000/api/v1`. See [`mobile/README.md`](mobile/README.md).
+
 --- 
 
 ## Docs
