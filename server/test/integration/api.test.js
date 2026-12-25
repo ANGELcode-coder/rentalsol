@@ -1,0 +1,274 @@
+import { describe, it, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import request from 'supertest';
+import app from '../../src/app.js';
+import { Listing, Review, Payment, Notification } from '../../src/models/index.js';
+import { signWebhookPayload } from '../../src/utils/paymentSecurity.js';
+import {
+  startMemoryMongo,
+  stopMemoryMongo,
+  clearDb,
+  createUser
+} from '../helpers.js';
+
+describe('API integration', () => {
+  before(async () => {
+    await startMemoryMongo();
+  });
+
+  after(async () => {
+    await stopMemoryMongo();
+  });
+
+  beforeEach(async () => {
+    await clearDb();
+    process.env.PAYMENT_SANDBOX = 'true';
+  });
+
+  it('rejects suspended accounts at login and allows pending login for onboarding', async () => {
+    await createUser({ email: 'suspended@smooth.cm', status: 'suspended', role: 'client' });
+    const suspended = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'suspended@smooth.cm', password: 'Password123!' });
+    assert.equal(suspended.status, 403);
+
+    const pendingOwner = await createUser({
+      email: 'pending-owner@smooth.cm',
+      role: 'owner',
+      status: 'pending'
+    });
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'pending-owner@smooth.cm', password: 'Password123!' });
+    assert.equal(login.status, 200);
+    assert.equal(login.body.data.user.status, 'pending');
+
+    const me = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${pendingOwner.token}`);
+    assert.equal(me.status, 200);
+
+    const createListing = await request(app)
+      .post('/api/v1/listings')
+      .set('Authorization', `Bearer ${pendingOwner.token}`)
+      .send({
+        title: 'Should be blocked',
+        description: 'Pending owners cannot publish yet.',
+        category: 'apartment',
+        address: 'Akwa',
+        city: 'Douala',
+        price: 100000
+      });
+    assert.equal(createListing.status, 403);
+  });
+
+  it('does not leak password reset tokens in the API response', async () => {
+    await createUser({ email: 'reset@smooth.cm' });
+    const res = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: 'reset@smooth.cm' });
+    assert.equal(res.status, 200);
+    const serialized = JSON.stringify(res.body);
+    assert.equal(serialized.includes('token'), false);
+    assert.match(res.body.data.message, /reset link/i);
+  });
+
+  it('escapes listing search input so regex metacharacters are literal', async () => {
+    const owner = await createUser({ role: 'owner', email: 'owner-search@smooth.cm' });
+    await Listing.create({
+      ownerId: owner.user._id,
+      title: 'Bonapriso apartment',
+      description: 'Quiet street',
+      category: 'apartment',
+      status: 'rent',
+      address: 'Bonapriso',
+      city: 'Douala',
+      price: 200000,
+      state: 'active'
+    });
+
+    const injected = await request(app).get('/api/v1/listings').query({ q: '.*' });
+    assert.equal(injected.status, 200);
+    assert.equal(injected.body.data.listings.length, 0);
+
+    const real = await request(app).get('/api/v1/listings').query({ q: 'Bona' });
+    assert.equal(real.body.data.listings.length, 1);
+  });
+
+  it('increments listing views and reports owner stats with req.user.id', async () => {
+    const owner = await createUser({ role: 'owner', email: 'stats-owner@smooth.cm' });
+    const listing = await Listing.create({
+      ownerId: owner.user._id,
+      title: 'Viewed house',
+      description: 'Garden house',
+      category: 'house',
+      status: 'rent',
+      address: 'Buea',
+      city: 'Buea',
+      price: 180000,
+      state: 'active',
+      viewCount: 0
+    });
+
+    const detail = await request(app).get(`/api/v1/listings/${listing._id}`);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.data.listing.viewCount, 1);
+
+    const stats = await request(app)
+      .get('/api/v1/listings/stats/mine')
+      .set('Authorization', `Bearer ${owner.token}`);
+    assert.equal(stats.status, 200);
+    assert.equal(stats.body.data.stats.views, 1);
+    assert.equal(stats.body.data.stats.total, 1);
+  });
+
+  it('returns review averages when targetId is a route string', async () => {
+    const owner = await createUser({ role: 'owner', email: 'rev-owner@smooth.cm' });
+    const client = await createUser({ role: 'client', email: 'rev-client@smooth.cm' });
+    const listing = await Listing.create({
+      ownerId: owner.user._id,
+      title: 'Reviewed flat',
+      description: 'Nice',
+      category: 'flat',
+      status: 'rent',
+      address: 'Bastos',
+      city: 'Yaoundé',
+      price: 90000,
+      state: 'active'
+    });
+    await Review.create({
+      targetType: 'listing',
+      targetId: listing._id,
+      targetModel: 'Listing',
+      userId: client.user._id,
+      rating: 4,
+      comment: 'Good',
+      status: 'active'
+    });
+
+    const res = await request(app).get(`/api/v1/reviews/target/listing/${listing._id}`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.summary.averageRating, 4);
+    assert.equal(res.body.data.summary.total, 1);
+  });
+
+  it('blocks self-confirm when sandbox mode is off, and accepts a signed webhook', async () => {
+    const client = await createUser({ email: 'payer@smooth.cm' });
+    const payment = await Payment.create({
+      ref: 'PAY-TEST-001',
+      userId: client.user._id,
+      provider: 'mtn',
+      amount: 15000,
+      phone: '+237699000001',
+      status: 'pending'
+    });
+
+    process.env.PAYMENT_SANDBOX = 'false';
+    const blocked = await request(app)
+      .post('/api/v1/payments/confirm')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({ paymentRef: payment.ref });
+    assert.equal(blocked.status, 403);
+
+    const unsigned = await request(app)
+      .post('/api/v1/payments/webhook')
+      .send({ ref: payment.ref, status: 'success' });
+    assert.equal(unsigned.status, 401);
+
+    const payload = { ref: payment.ref, status: 'success', transactionId: 'TX-1' };
+    const raw = JSON.stringify(payload);
+    const signature = signWebhookPayload(raw, process.env.PAYMENT_WEBHOOK_SECRET);
+    const signed = await request(app)
+      .post('/api/v1/payments/webhook')
+      .set('Content-Type', 'application/json')
+      .set('X-Webhook-Signature', signature)
+      .send(raw);
+    assert.equal(signed.status, 200);
+
+    const updated = await Payment.findOne({ ref: payment.ref });
+    assert.equal(updated.status, 'success');
+
+    const notes = await Notification.find({ userId: client.user._id, type: 'payment' });
+    assert.ok(notes.length >= 1);
+  });
+
+  it('creates an in-app notification when a booking is submitted', async () => {
+    const client = await createUser({ email: 'booker@smooth.cm' });
+    const res = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        serviceType: 'cleaning',
+        date: '2026-10-01',
+        price: 20000,
+        city: 'Douala'
+      });
+    assert.equal(res.status, 201);
+    const notes = await Notification.find({ userId: client.user._id, type: 'booking' });
+    assert.equal(notes.length, 1);
+  });
+
+  it('does not reflect arbitrary CORS origins', async () => {
+    const allowed = await request(app)
+      .get('/api/v1/health')
+      .set('Origin', 'http://localhost:3000');
+    assert.equal(allowed.headers['access-control-allow-origin'], 'http://localhost:3000');
+
+    const denied = await request(app)
+      .get('/api/v1/health')
+      .set('Origin', 'https://evil.example');
+    assert.equal(denied.headers['access-control-allow-origin'], undefined);
+  });
+
+  it('serves private uploads only to the owner or an admin', async () => {
+    const owner = await createUser({ email: 'kyc-owner@smooth.cm', role: 'owner' });
+    const stranger = await createUser({ email: 'stranger@smooth.cm' });
+    const admin = await createUser({ email: 'admin-files@smooth.cm', role: 'admin' });
+
+    const uploaded = await request(app)
+      .post('/api/v1/uploads')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .field('purpose', 'kyc')
+      .attach('file', Buffer.from('%PDF-1.4 test'), 'passport.pdf');
+    assert.equal(uploaded.status, 200);
+    assert.equal(uploaded.body.data.visibility, 'private');
+    assert.match(uploaded.body.data.url, /^\/api\/v1\/uploads\//);
+
+    const publicGuess = await request(app).get('/uploads/passport.pdf');
+    assert.equal(publicGuess.status, 404);
+
+    const anon = await request(app).get(uploaded.body.data.url);
+    assert.equal(anon.status, 403);
+
+    const other = await request(app)
+      .get(uploaded.body.data.url)
+      .set('Authorization', `Bearer ${stranger.token}`);
+    assert.equal(other.status, 403);
+
+    const own = await request(app)
+      .get(uploaded.body.data.url)
+      .set('Authorization', `Bearer ${owner.token}`);
+    assert.equal(own.status, 200);
+
+    const asAdmin = await request(app)
+      .get(uploaded.body.data.url)
+      .set('Authorization', `Bearer ${admin.token}`);
+    assert.equal(asAdmin.status, 200);
+  });
+
+  it('exposes GET /concierge/:ref in the live router', async () => {
+    const client = await createUser({ email: 'concierge@smooth.cm' });
+    const created = await request(app)
+      .post('/api/v1/concierge')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({ type: 'airport', details: 'Pickup at DLA' });
+    assert.equal(created.status, 201);
+
+    const detail = await request(app)
+      .get(`/api/v1/concierge/${created.body.data.request.ref}`)
+      .set('Authorization', `Bearer ${client.token}`);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.data.request.ref, created.body.data.request.ref);
+  });
+});
+

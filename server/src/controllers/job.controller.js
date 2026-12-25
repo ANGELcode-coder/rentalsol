@@ -1,8 +1,10 @@
-import { Job, JobApplication, User } from '../models/index.js';
+import { Job, JobApplication } from '../models/index.js';
 import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok, created, message } from '../utils/response.js';
 import { JOB_CATEGORIES, JOB_TYPES, APPLICATION_STATUSES } from '../config/constants.js';
+import { regexContains } from '../utils/escapeRegex.js';
+import { notifyUser } from '../utils/notify.js';
 
 // GET /jobs — public, list active jobs
 export const listJobs = asyncHandler(async (req, res) => {
@@ -13,12 +15,12 @@ export const listJobs = asyncHandler(async (req, res) => {
   if (category) filter.category = category;
   if (type) filter.type = type;
   if (city) filter.city = city;
-  if (location) filter.location = { $regex: location, $options: 'i' };
+  if (location) filter.location = regexContains(location);
   if (featured !== undefined) filter.featured = featured === 'true';
   if (q) {
     filter.$or = [
-      { title: { $regex: q, $options: 'i' } },
-      { description: { $regex: q, $options: 'i' } }
+      { title: regexContains(q) },
+      { description: regexContains(q) }
     ];
   }
 
@@ -121,6 +123,13 @@ export const applyToJob = asyncHandler(async (req, res) => {
   // Bump the counter on the job
   await Job.updateOne({ _id: job._id }, { $inc: { applicationCount: 1 } });
 
+  await notifyUser(job.employerId, {
+    type: 'job_application',
+    title: 'New job application',
+    message: `A candidate applied to "${job.title}".`,
+    link: `/jobs/${job._id}/applications`
+  });
+
   return created(res, { application });
 });
 
@@ -177,5 +186,13 @@ export const updateApplicationStatus = asyncHandler(async (req, res) => {
     { new: true }
   );
   if (!application) throw errors.notFound('Application not found');
+
+  await notifyUser(application.seekerId, {
+    type: 'job_application',
+    title: 'Application status updated',
+    message: `Your application for "${job.title}" is now ${status}.`,
+    link: `/jobs/mine/applications`
+  });
+
   return ok(res, { application });
 });

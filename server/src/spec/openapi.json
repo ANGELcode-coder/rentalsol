@@ -92,7 +92,7 @@
     "/auth/register": {
       "post": {
         "tags": ["auth"],
-        "summary": "Register a new user (pending status until verified)",
+        "summary": "Register a new user (clients active immediately; owner/agent/provider/employer start pending)",
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterInput" } } }
@@ -103,7 +103,7 @@
     "/auth/login": {
       "post": {
         "tags": ["auth"],
-        "summary": "Login, returns JWT (7d)",
+        "summary": "Login, returns JWT (7d). Suspended accounts are rejected; pending accounts may log in to complete profile/KYC",
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginInput" } } }
@@ -136,7 +136,7 @@
         "summary": "Reset password with token",
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object", "required": ["token", "password"], "properties": { "token": { "type": "string" }, "password": { "type": "string" } } } } }
+          "content": { "application/json": { "schema": { "type": "object", "required": ["token", "newPassword"], "properties": { "token": { "type": "string" }, "newPassword": { "type": "string", "minLength": 8 } } } } }
         },
         "responses": { "200": { "description": "OK" } }
       }
@@ -183,22 +183,20 @@
       "get": { "tags": ["services"], "summary": "Service categories (bilingual EN/FR)", "responses": { "200": { "description": "OK" } } }
     },
     "/services/providers": {
-      "get": { "tags": ["services"], "summary": "Browse providers (filters: type, city, verified)", "responses": { "200": { "description": "OK" } } }
-    },
-    "/services/providers/{id}": {
-      "get": { "tags": ["services"], "summary": "Provider detail + reviews", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "OK" } } }
-    },
-    "/services/providers": {
+      "get": { "tags": ["services"], "summary": "Browse providers (filters: type, city, verified)", "responses": { "200": { "description": "OK" } } },
       "post": {
         "tags": ["services"],
         "summary": "Create provider profile (provider role)",
         "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object", "required": ["type", "title", "city"], "properties": { "type": { "type": "string" }, "title": { "type": "string" }, "city": { "type": "string" }, "services": { "type": "array", "items": { "type": "string" } }, "rates": { "type": "string" } } } } }
+          "content": { "application/json": { "schema": { "type": "object", "required": ["type"], "properties": { "type": { "type": "string" }, "bio": { "type": "string" }, "skills": { "type": "array", "items": { "type": "string" } }, "serviceAreas": { "type": "array", "items": { "type": "string" } } } } } }
         },
         "responses": { "201": { "description": "Created" } }
       }
+    },
+    "/services/providers/{id}": {
+      "get": { "tags": ["services"], "summary": "Provider detail + reviews", "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "OK" } } }
     },
     "/services/providers/me/profile": {
       "get": { "tags": ["services"], "summary": "My provider profile (provider role)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } }
@@ -257,6 +255,28 @@
     },
     "/concierge/providers/mine": {
       "get": { "tags": ["concierge"], "summary": "Assigned concierge tasks (provider)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "OK" } } }
+    },
+    "/concierge/{ref}": {
+      "get": {
+        "tags": ["concierge"],
+        "summary": "Concierge request detail (owner, assignee, or admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "ref", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/concierge/{ref}/status": {
+      "put": {
+        "tags": ["concierge"],
+        "summary": "Update concierge status / assign provider (admin or assigned provider)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "ref", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["status"], "properties": { "status": { "type": "string" }, "assigneeId": { "type": "string" } } } } }
+        },
+        "responses": { "200": { "description": "OK" } }
+      }
     },
     "/jobs": {
       "get": {
@@ -328,7 +348,7 @@
     "/payments/confirm": {
       "post": {
         "tags": ["payments"],
-        "summary": "Confirm payment (simulated success) and mark linked booking/concierge paid",
+        "summary": "Sandbox/manual confirm only (admin or PAYMENT_SANDBOX). Production confirmation is webhook-driven",
         "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
@@ -340,7 +360,7 @@
     "/payments/webhook": {
       "post": {
         "tags": ["payments"],
-        "summary": "Provider callback (no auth; HMAC-verify in production)",
+        "summary": "Provider callback (no JWT). Requires HMAC-SHA256 signature of the raw body in X-Webhook-Signature; unsigned requests are rejected",
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "type": "object", "required": ["ref", "status"], "properties": { "ref": { "type": "string" }, "status": { "type": "string", "enum": ["pending", "processing", "success", "failed", "refunded"] }, "transactionId": { "type": "string" } } } } }
@@ -411,13 +431,21 @@
     "/uploads": {
       "post": {
         "tags": ["uploads"],
-        "summary": "Upload file (multipart, field 'file'). max 10MB. Accepts jpg/png/webp/gif/pdf/heic",
+        "summary": "Upload file (multipart, field 'file'). max 10MB. PDFs and purpose=kyc|cv|certificate|document are stored privately",
         "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
-          "content": { "multipart/form-data": { "schema": { "type": "object", "properties": { "file": { "type": "string", "format": "binary" } } } } }
+          "content": { "multipart/form-data": { "schema": { "type": "object", "properties": { "file": { "type": "string", "format": "binary" }, "purpose": { "type": "string", "enum": ["listing", "avatar", "kyc", "cv", "certificate", "document", "other"] }, "visibility": { "type": "string", "enum": ["public", "private"] } } } } }
         },
-        "responses": { "200": { "description": "OK, returns { url, provider }" } }
+        "responses": { "200": { "description": "OK, returns { id, url, provider, visibility }. Private URLs require owner/admin auth" } }
+      }
+    },
+    "/uploads/{id}": {
+      "get": {
+        "tags": ["uploads"],
+        "summary": "Download an upload. Public images are open; private KYC/CV/PDF files require the owner or an admin",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "File bytes or redirect" }, "403": { "$ref": "#/components/responses/Error" } }
       }
     },
     "/admin/users": {

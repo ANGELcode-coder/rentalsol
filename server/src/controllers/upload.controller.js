@@ -2,17 +2,23 @@ import path from 'node:path';
 import multer from 'multer';
 import fs from 'node:fs';
 import { v2 as cloudinary } from 'cloudinary';
+import { Upload } from '../models/index.js';
 import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok } from '../utils/response.js';
 import { config } from '../config/index.js';
 
-// Local disk fallback storage (used when Cloudinary is not configured)
-const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+const UPLOADS_ROOT = path.resolve(process.cwd(), 'uploads');
+const PUBLIC_UPLOADS_DIR = path.join(UPLOADS_ROOT, 'public');
+const PRIVATE_UPLOADS_DIR = path.join(UPLOADS_ROOT, 'private');
+const TEMP_UPLOADS_DIR = path.join(UPLOADS_ROOT, 'tmp');
+
+for (const dir of [PUBLIC_UPLOADS_DIR, PRIVATE_UPLOADS_DIR, TEMP_UPLOADS_DIR]) {
+  fs.mkdirSync(dir, { recursive: true });
+}
 
 const diskStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
+  destination: (_req, _file, cb) => cb(null, TEMP_UPLOADS_DIR),
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname) || '';
     const base = path.basename(file.originalname, ext).replace(/[^a-z0-9]/gi, '_').slice(0, 60);
@@ -23,6 +29,10 @@ const diskStorage = multer.diskStorage({
 const ACCEPTED_EXTENSIONS = new Set([
   '.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf', '.heic'
 ]);
+
+const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic']);
+const PRIVATE_PURPOSES = new Set(['kyc', 'cv', 'certificate', 'document']);
+const PUBLIC_PURPOSES = new Set(['listing', 'avatar']);
 
 const fileFilter = (_req, file, cb) => {
   const ext = path.extname(file.originalname).toLowerCase();
@@ -38,12 +48,48 @@ const upload = multer({
   fileFilter
 });
 
-async function storeToCloud(file) {
+export function resolveUploadVisibility({ purpose, visibility, originalName, mimeType }) {
+  const ext = path.extname(originalName || '').toLowerCase();
+  const requestedPurpose = String(purpose || '').toLowerCase();
+  const requestedVisibility = String(visibility || '').toLowerCase();
+
+  if (PRIVATE_PURPOSES.has(requestedPurpose) || requestedVisibility === 'private') {
+    return { visibility: 'private', purpose: PRIVATE_PURPOSES.has(requestedPurpose) ? requestedPurpose : 'document' };
+  }
+  if (ext === '.pdf' || mimeType === 'application/pdf') {
+    return { visibility: 'private', purpose: requestedPurpose || 'document' };
+  }
+  if (PUBLIC_PURPOSES.has(requestedPurpose) || requestedVisibility === 'public') {
+    return { visibility: 'public', purpose: PUBLIC_PURPOSES.has(requestedPurpose) ? requestedPurpose : 'other' };
+  }
+  if (IMAGE_EXTENSIONS.has(ext)) {
+    return { visibility: 'public', purpose: requestedPurpose || 'other' };
+  }
+  return { visibility: 'private', purpose: 'document' };
+}
+
+export function canAccessUpload(uploadDoc, user) {
+  if (!uploadDoc) return false;
+  if (uploadDoc.visibility === 'public') return true;
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  return uploadDoc.ownerId.toString() === user.id;
+}
+
+async function storeToCloud(file, visibility) {
   cloudinary.config({ url: config.cloudinaryUrl });
   const result = await cloudinary.uploader.upload(file.path, {
-    resource_type: file.mimetype === 'application/pdf' ? 'raw' : 'image'
+    resource_type: file.mimetype === 'application/pdf' ? 'raw' : 'image',
+    type: visibility === 'private' ? 'authenticated' : 'upload'
   });
-  return result.secure_url;
+  return result;
+}
+
+function moveLocalFile(tempPath, visibility, filename) {
+  const destDir = visibility === 'private' ? PRIVATE_UPLOADS_DIR : PUBLIC_UPLOADS_DIR;
+  const destPath = path.join(destDir, filename);
+  fs.renameSync(tempPath, destPath);
+  return destPath;
 }
 
 // Middleware: accepts single `file` field
@@ -53,19 +99,95 @@ export const uploadSingle = upload.single('file');
 export const uploadFile = asyncHandler(async (req, res) => {
   if (!req.file) throw errors.validation('file field is required (multipart/form-data)');
 
+  const { visibility, purpose } = resolveUploadVisibility({
+    purpose: req.body?.purpose,
+    visibility: req.body?.visibility,
+    originalName: req.file.originalname,
+    mimeType: req.file.mimetype
+  });
+
   try {
+    let provider = 'local';
+    let storagePath = '';
+    let cloudinaryPublicId = '';
+    let storedUrl = '';
+
     if (config.cloudinaryUrl) {
-      const url = await storeToCloud(req.file);
+      const result = await storeToCloud(req.file, visibility);
       fs.promises.unlink(req.file.path).catch(() => {});
-      return ok(res, { url, provider: 'cloudinary', size: req.file.size });
+      provider = 'cloudinary';
+      cloudinaryPublicId = result.public_id;
+      storedUrl = visibility === 'public' ? result.secure_url : '';
+    } else {
+      storagePath = moveLocalFile(req.file.path, visibility, req.file.filename);
+      storedUrl = visibility === 'public' ? `/uploads/public/${req.file.filename}` : '';
     }
-    const url = `/uploads/${req.file.filename}`;
-    return ok(res, { url, provider: 'local', size: req.file.size });
+
+    const record = await Upload.create({
+      ownerId: req.user.id,
+      filename: req.file.filename,
+      originalName: req.file.originalname,
+      mimeType: req.file.mimetype,
+      size: req.file.size,
+      visibility,
+      purpose,
+      provider,
+      storagePath,
+      cloudinaryPublicId,
+      url: storedUrl || 'pending'
+    });
+
+    if (visibility === 'private') {
+      record.url = `/api/v1/uploads/${record._id.toString()}`;
+      await record.save();
+    }
+
+    return ok(res, {
+      id: record._id,
+      url: record.url,
+      provider,
+      size: req.file.size,
+      visibility,
+      purpose
+    });
   } catch (err) {
     fs.promises.unlink(req.file.path).catch(() => {});
     throw err;
   }
 });
 
-// Serve local uploads only in development (replaced by CDN in production)
-export { UPLOADS_DIR };
+async function sendLocalFile(res, filePath, mimeType, downloadName) {
+  if (!filePath || !fs.existsSync(filePath)) {
+    throw errors.notFound('File not found');
+  }
+  if (mimeType) res.setHeader('Content-Type', mimeType);
+  res.setHeader('Content-Disposition', `inline; filename="${downloadName || path.basename(filePath)}"`);
+  return res.sendFile(filePath);
+}
+
+// GET /uploads/:id — public files redirect; private files require owner or admin
+export const getUpload = asyncHandler(async (req, res) => {
+  const record = await Upload.findById(req.params.id);
+  if (!record) throw errors.notFound('Upload not found');
+  if (!canAccessUpload(record, req.user)) {
+    throw errors.forbidden('You do not have access to this file');
+  }
+
+  if (record.provider === 'cloudinary') {
+    if (record.visibility === 'public') {
+      return res.redirect(record.url);
+    }
+    cloudinary.config({ url: config.cloudinaryUrl });
+    const signed = cloudinary.url(record.cloudinaryPublicId, {
+      type: 'authenticated',
+      sign_url: true,
+      resource_type: record.mimeType === 'application/pdf' ? 'raw' : 'image',
+      secure: true
+    });
+    return res.redirect(signed);
+  }
+
+  return sendLocalFile(res, record.storagePath, record.mimeType, record.originalName);
+});
+
+export { PUBLIC_UPLOADS_DIR, PRIVATE_UPLOADS_DIR, UPLOADS_ROOT };

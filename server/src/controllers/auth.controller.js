@@ -5,6 +5,8 @@ import { signToken } from '../utils/token.js';
 import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok, created } from '../utils/response.js';
+import { sendPasswordResetEmail } from '../utils/mailer.js';
+import { notifyUser } from '../utils/notify.js';
 
 const REGISTRABLE_ROLES = ['client', 'owner', 'agent', 'provider', 'employer'];
 
@@ -40,6 +42,13 @@ export const register = asyncHandler(async (req, res) => {
   });
 
   const token = signToken(user);
+  await notifyUser(user._id, {
+    type: 'registration',
+    title: 'Welcome to SMOOTH',
+    message: needsActivation
+      ? 'Your account is pending admin activation. You can complete your profile while you wait.'
+      : 'Your account is ready.'
+  });
   return created(res, { token, user });
 });
 
@@ -78,8 +87,7 @@ export const forgotPassword = asyncHandler(async (req, res) => {
   user.resetPasswordExpires = Date.now() + 3600000; // 1h
   await user.save();
 
-  // TODO(BE-13): send email via notification service.
-  // console.log('reset link', `${FRONTEND_URL}/reset-password?token=${token}`);
+  await sendPasswordResetEmail({ to: user.email, token });
   return ok(res, { message: 'If that email exists, a reset link has been sent' });
 });
 

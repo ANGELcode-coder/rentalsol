@@ -3,6 +3,7 @@ import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok, created } from '../utils/response.js';
 import { SERVICE_CATEGORIES, PROVIDER_TYPES } from '../config/constants.js';
+import { regexContains } from '../utils/escapeRegex.js';
 
 // GET /services/categories
 export const getCategories = asyncHandler(async (req, res) => {
@@ -16,14 +17,14 @@ export const listProviders = asyncHandler(async (req, res) => {
 
   if (type) filter.type = type;
   if (city) {
-    filter.serviceAreas = { $regex: city, $options: 'i' };
+    filter.serviceAreas = regexContains(city);
   }
   if (verified !== undefined) filter.verified = verified === 'true';
   if (minRating !== undefined) filter.rating = { $gte: Number(minRating) };
   if (q) {
     filter.$or = [
-      { bio: { $regex: q, $options: 'i' } },
-      { skills: { $regex: q, $options: 'i' } }
+      { bio: regexContains(q) },
+      { skills: regexContains(q) }
     ];
   }
 

@@ -23,6 +23,7 @@ Res 201: `{ token, user }`
 ### POST /auth/login
 Body: `{ email, password }`
 Res 200: `{ token, user }`
+Suspended accounts receive 403. Owner/agent/provider/employer accounts start as `pending` and may log in to complete profile/KYC, but marketplace write actions stay blocked until an admin sets `status: active`.
 
 ### POST /auth/forgot-password
 Body: `{ email }` → 200 `{ message }`
@@ -137,6 +138,7 @@ Res 201: `{ request, ref }`
 
 ### GET /concierge/mine *(client)* — list & track; query `status, page, limit`
 ### GET /concierge/providers/mine *(provider)*
+### GET /concierge/:ref *(owner|assignee|admin)*
 ### PUT /concierge/:ref/status *(admin|provider)*
 Body `{ status, assigneeId? }` (same status enum as bookings)
 
@@ -175,9 +177,10 @@ Res 201: `{ paymentRef, provider, status: pending, redirect? }`
 ### POST /payments/confirm *(auth)*
 Body: `{ paymentRef, otp }` *(flows per provider gateway; adjust to actual gateway API)*
 Res 200: `{ payment, status }`
+Sandbox/manual confirmation is allowed only when `PAYMENT_SANDBOX=true` or the caller is an admin. In production this endpoint is locked unless sandbox is explicitly enabled; live confirmation is webhook-driven.
 
 ### POST /payments/webhook *(provider → platform)*
-Provider-signed callback; no auth.
+Provider-signed callback; no JWT. The raw body must be HMAC-SHA256 signed with `PAYMENT_WEBHOOK_SECRET` and sent as `X-Webhook-Signature` (or `X-Payment-Signature` / `X-Hub-Signature-256`). Unsigned or invalid signatures are rejected.
 Res 200: `{ received: true }`
 
 ### GET /payments/:ref *(auth)*
@@ -231,10 +234,10 @@ Res 201: `{ ticket, ref }`
 
 ### POST /uploads (multipart) *(auth)*
 Accept: irrelevant but interact with restricted mime types for images/videos/docs.
-Body: `file: File`
-Res 201: `{ url, publicId, type, size }`
-- Public bucket: images/videos for listings & profiles.
-- **Private bucket:** identity/CV documents (KYC, passport, certificates) — never served from public URLs.
+Body: `file: File`, optional `purpose` (`listing|avatar|kyc|cv|certificate|document`) and `visibility` (`public|private`)
+Res 200: `{ id, url, provider, size, visibility }`
+- Public bucket: images/videos for listings & profiles, served from `/uploads/public/...`.
+- **Private bucket:** identity/CV documents (KYC, passport, certificates, PDFs) — never served from public URLs. Fetch via `GET /uploads/:id` as the owner or an admin.
 
 ---
 

@@ -2,11 +2,11 @@ import { Router } from 'express';
 import * as users from '../controllers/user.controller.js';
 import * as mod from '../controllers/moderation.controller.js';
 import * as stats from '../controllers/stats.controller.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireActiveAccount } from '../middleware/auth.js';
 
 const router = Router();
 
-router.use(requireAuth, requireRole('admin'));
+router.use(requireAuth, requireActiveAccount, requireRole('admin'));
 
 // /api/v1/admin/users
 router.get('/users', users.listUsers);

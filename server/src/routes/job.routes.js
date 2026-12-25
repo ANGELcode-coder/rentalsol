@@ -1,24 +1,25 @@
 import { Router } from 'express';
 import * as jobs from '../controllers/job.controller.js';
-import { requireAuth, requireRole, optionalAuth } from '../middleware/auth.js';
+import { requireAuth, requireRole, requireActiveAccount } from '../middleware/auth.js';
 
 const router = Router();
 
 // Public job browse
 router.get('/', jobs.listJobs);
-router.get('/:id', jobs.getJob);
 
-// Seeker: my applications (BEFORE /:id routes)
+// Seeker: my applications (must be registered before /:id)
 router.get('/mine/applications', requireAuth, jobs.myApplications);
-router.post('/:id/apply', requireAuth, jobs.applyToJob);
+router.post('/:id/apply', requireAuth, requireActiveAccount, jobs.applyToJob);
 
 // Employer: manage jobs
-router.post('/', requireAuth, requireRole('employer'), jobs.createJob);
-router.put('/:id', requireAuth, requireRole('employer', 'admin'), jobs.updateJob);
-router.delete('/:id', requireAuth, requireRole('employer', 'admin'), jobs.deleteJob);
+router.post('/', requireAuth, requireActiveAccount, requireRole('employer'), jobs.createJob);
+router.put('/:id', requireAuth, requireActiveAccount, requireRole('employer', 'admin'), jobs.updateJob);
+router.delete('/:id', requireAuth, requireActiveAccount, requireRole('employer', 'admin'), jobs.deleteJob);
 
 // Employer: job applications
-router.get('/:id/applications', requireAuth, requireRole('employer'), jobs.jobApplications);
-router.put('/:id/applications/:appId/status', requireAuth, requireRole('employer', 'admin'), jobs.updateApplicationStatus);
+router.get('/:id/applications', requireAuth, requireActiveAccount, requireRole('employer'), jobs.jobApplications);
+router.put('/:id/applications/:appId/status', requireAuth, requireActiveAccount, requireRole('employer', 'admin'), jobs.updateApplicationStatus);
+
+router.get('/:id', jobs.getJob);
 
 export default router;
