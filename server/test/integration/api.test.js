@@ -2,7 +2,7 @@ import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import app from '../../src/app.js';
-import { Listing, Review, Payment, Notification } from '../../src/models/index.js';
+import { Listing, Review, Payment, Notification, Job, JobApplication } from '../../src/models/index.js';
 import { signWebhookPayload } from '../../src/utils/paymentSecurity.js';
 import {
   startMemoryMongo,
@@ -254,6 +254,153 @@ describe('API integration', () => {
       .get(uploaded.body.data.url)
       .set('Authorization', `Bearer ${admin.token}`);
     assert.equal(asAdmin.status, 200);
+  });
+
+  it('keeps image uploads private unless an explicit public purpose is passed', async () => {
+    const user = await createUser({ email: 'uploader@smooth.cm', role: 'owner' });
+
+    const unnamed = await request(app)
+      .post('/api/v1/uploads')
+      .set('Authorization', `Bearer ${user.token}`)
+      .attach('file', Buffer.from('fake-kyc-image'), 'national-id.jpg');
+    assert.equal(unnamed.status, 200);
+    assert.equal(unnamed.body.data.visibility, 'private');
+    assert.match(unnamed.body.data.url, /^\/api\/v1\/uploads\//);
+
+    const publicGuess = await request(app).get('/uploads/public/national-id.jpg');
+    assert.equal(publicGuess.status, 404);
+
+    const listingPhoto = await request(app)
+      .post('/api/v1/uploads')
+      .set('Authorization', `Bearer ${user.token}`)
+      .field('purpose', 'listing')
+      .attach('file', Buffer.from('fake-listing-image'), 'home.jpg');
+    assert.equal(listingPhoto.status, 200);
+    assert.equal(listingPhoto.body.data.visibility, 'public');
+    assert.match(listingPhoto.body.data.url, /^\/uploads\/public\//);
+  });
+
+  it('lets the posting employer download a private CV submitted to that job', async () => {
+    const employer = await createUser({ email: 'employer-cv@smooth.cm', role: 'employer' });
+    const otherEmployer = await createUser({ email: 'other-employer@smooth.cm', role: 'employer' });
+    const seeker = await createUser({ email: 'seeker-cv@smooth.cm', role: 'client' });
+    const stranger = await createUser({ email: 'cv-stranger@smooth.cm', role: 'client' });
+
+    const job = await Job.create({
+      employerId: employer.user._id,
+      title: 'Office assistant',
+      category: 'administration',
+      location: 'Douala',
+      description: 'Front desk support',
+      status: 'active'
+    });
+
+    const uploaded = await request(app)
+      .post('/api/v1/uploads')
+      .set('Authorization', `Bearer ${seeker.token}`)
+      .field('purpose', 'cv')
+      .attach('file', Buffer.from('%PDF-1.4 cv'), 'cv.pdf');
+    assert.equal(uploaded.status, 200);
+    assert.equal(uploaded.body.data.visibility, 'private');
+
+    const applied = await request(app)
+      .post(`/api/v1/jobs/${job._id}/apply`)
+      .set('Authorization', `Bearer ${seeker.token}`)
+      .send({ cvUrl: uploaded.body.data.url, coverLetter: 'Available immediately' });
+    assert.equal(applied.status, 201);
+
+    const asEmployer = await request(app)
+      .get(uploaded.body.data.url)
+      .set('Authorization', `Bearer ${employer.token}`);
+    assert.equal(asEmployer.status, 200);
+
+    const asOtherEmployer = await request(app)
+      .get(uploaded.body.data.url)
+      .set('Authorization', `Bearer ${otherEmployer.token}`);
+    assert.equal(asOtherEmployer.status, 403);
+
+    const asStranger = await request(app)
+      .get(uploaded.body.data.url)
+      .set('Authorization', `Bearer ${stranger.token}`);
+    assert.equal(asStranger.status, 403);
+  });
+
+  it('rejects job applications that reference another user upload', async () => {
+    const employer = await createUser({ email: 'employer-idor-apply@smooth.cm', role: 'employer' });
+    const victim = await createUser({ email: 'victim-cv@smooth.cm', role: 'client' });
+    const attacker = await createUser({ email: 'attacker-cv@smooth.cm', role: 'employer' });
+
+    const job = await Job.create({
+      employerId: employer.user._id,
+      title: 'Warehouse clerk',
+      category: 'administration',
+      location: 'Douala',
+      description: 'Stock records',
+      status: 'active'
+    });
+
+    const victimCv = await request(app)
+      .post('/api/v1/uploads')
+      .set('Authorization', `Bearer ${victim.token}`)
+      .field('purpose', 'cv')
+      .attach('file', Buffer.from('%PDF-1.4 victim-cv'), 'victim-cv.pdf');
+    assert.equal(victimCv.status, 200);
+
+    const stolenApply = await request(app)
+      .post(`/api/v1/jobs/${job._id}/apply`)
+      .set('Authorization', `Bearer ${attacker.token}`)
+      .send({ cvUrl: victimCv.body.data.url, coverLetter: 'Please review' });
+    assert.ok([400, 403].includes(stolenApply.status));
+
+    const stored = await JobApplication.findOne({ jobId: job._id, seekerId: attacker.user._id });
+    assert.equal(stored, null);
+  });
+
+  it('denies employer download when a spoofed application points at another user private file', async () => {
+    const employer = await createUser({ email: 'employer-idor-get@smooth.cm', role: 'employer' });
+    const victim = await createUser({ email: 'victim-private@smooth.cm', role: 'client' });
+
+    const job = await Job.create({
+      employerId: employer.user._id,
+      title: 'Front desk',
+      category: 'customer_service',
+      location: 'Yaounde',
+      description: 'Reception',
+      status: 'active'
+    });
+
+    const victimCv = await request(app)
+      .post('/api/v1/uploads')
+      .set('Authorization', `Bearer ${victim.token}`)
+      .field('purpose', 'cv')
+      .attach('file', Buffer.from('%PDF-1.4 victim-cv'), 'victim-cv.pdf');
+    assert.equal(victimCv.status, 200);
+
+    const unlabeled = await request(app)
+      .post('/api/v1/uploads')
+      .set('Authorization', `Bearer ${victim.token}`)
+      .attach('file', Buffer.from('fake-kyc-image'), 'national-id.jpg');
+    assert.equal(unlabeled.status, 200);
+    assert.equal(unlabeled.body.data.visibility, 'private');
+    assert.equal(unlabeled.body.data.purpose, 'document');
+
+    await JobApplication.create({
+      jobId: job._id,
+      seekerId: employer.user._id,
+      cvUrl: victimCv.body.data.url,
+      certificates: [unlabeled.body.data.url],
+      coverLetter: 'spoofed'
+    });
+
+    const cvDownload = await request(app)
+      .get(victimCv.body.data.url)
+      .set('Authorization', `Bearer ${employer.token}`);
+    assert.equal(cvDownload.status, 403);
+
+    const imageDownload = await request(app)
+      .get(unlabeled.body.data.url)
+      .set('Authorization', `Bearer ${employer.token}`);
+    assert.equal(imageDownload.status, 403);
   });
 
   it('exposes GET /concierge/:ref in the live router', async () => {

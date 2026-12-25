@@ -6,6 +6,14 @@ function envFlag(name, defaultValue) {
   return ['1', 'true', 'yes', 'on'].includes(String(raw).toLowerCase());
 }
 
+export function redactMongoUri(uri) {
+  if (!uri) return uri;
+  return String(uri).replace(/\/\/([^/@]+)@/, (_match, credentials) => {
+    const user = String(credentials).split(':')[0] || 'user';
+    return `//${user}:***@`;
+  });
+}
+
 export function parseCorsOrigins(raw, env = process.env.NODE_ENV || 'development') {
   if (raw && String(raw).trim()) {
     return String(raw)

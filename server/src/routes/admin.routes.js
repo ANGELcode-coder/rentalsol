@@ -26,6 +26,13 @@ router.put('/reviews/:id/status', mod.setReviewStatus);
 router.get('/tickets', mod.listAllTickets);
 router.put('/tickets/:ref/status', mod.setTicketStatus);
 
+// /api/v1/admin/providers
+router.get('/providers', mod.listAllProviders);
+router.put('/providers/:id/verify', mod.setProviderVerified);
+
+// /api/v1/admin/concierge
+router.get('/concierge', mod.listAllConcierge);
+
 // /api/v1/admin/stats
 router.get('/stats/overview', stats.statsOverview);
 router.get('/stats/revenue', stats.revenueStats);

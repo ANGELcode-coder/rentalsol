@@ -7,7 +7,7 @@ import {
   verifyWebhookSignature
 } from '../../src/utils/paymentSecurity.js';
 import { assertSeedAllowed } from '../../src/utils/seedGuard.js';
-import { parseCorsOrigins, resolveJwtSecret } from '../../src/config/index.js';
+import { parseCorsOrigins, resolveJwtSecret, redactMongoUri } from '../../src/config/index.js';
 import { resolveUploadVisibility, canAccessUpload } from '../../src/controllers/upload.controller.js';
 
 describe('regex escaping', () => {
@@ -55,6 +55,18 @@ describe('startup and seed guards', () => {
     assert.equal(resolveJwtSecret('production', 'real-secret'), 'real-secret');
   });
 
+  it('redacts credentials from MongoDB URIs before logging', () => {
+    assert.equal(
+      redactMongoUri('mongodb://smooth:secret@127.0.0.1:27017/smooth'),
+      'mongodb://smooth:***@127.0.0.1:27017/smooth'
+    );
+    assert.equal(
+      redactMongoUri('mongodb+srv://atlasUser:p%40ss@cluster.example.net/smooth'),
+      'mongodb+srv://atlasUser:***@cluster.example.net/smooth'
+    );
+    assert.equal(redactMongoUri('mongodb://127.0.0.1:27017/smooth'), 'mongodb://127.0.0.1:27017/smooth');
+  });
+
   it('does not invent production CORS origins', () => {
     assert.deepEqual(parseCorsOrigins('', 'production'), []);
     assert.deepEqual(parseCorsOrigins('https://smooth.cm, https://www.smooth.cm', 'production'), [
@@ -94,12 +106,35 @@ describe('upload access rules', () => {
     );
   });
 
-  it('authorizes private documents only for the owner or an admin', () => {
-    const doc = { visibility: 'private', ownerId: { toString: () => 'owner-1' } };
-    assert.equal(canAccessUpload(doc, null), false);
-    assert.equal(canAccessUpload(doc, { id: 'other', role: 'client' }), false);
-    assert.equal(canAccessUpload(doc, { id: 'owner-1', role: 'owner' }), true);
-    assert.equal(canAccessUpload(doc, { id: 'admin-1', role: 'admin' }), true);
-    assert.equal(canAccessUpload({ visibility: 'public', ownerId: { toString: () => 'owner-1' } }, null), true);
+  it('defaults images to private unless an explicit public purpose is passed', () => {
+    assert.equal(
+      resolveUploadVisibility({ originalName: 'id-card.jpg', mimeType: 'image/jpeg' }).visibility,
+      'private'
+    );
+    assert.equal(
+      resolveUploadVisibility({
+        visibility: 'public',
+        originalName: 'maybe-kyc.png',
+        mimeType: 'image/png'
+      }).visibility,
+      'private'
+    );
+    assert.equal(
+      resolveUploadVisibility({ purpose: 'avatar', originalName: 'me.webp', mimeType: 'image/webp' }).visibility,
+      'public'
+    );
+    assert.equal(
+      resolveUploadVisibility({ purpose: 'public', originalName: 'hero.jpg', mimeType: 'image/jpeg' }).visibility,
+      'public'
+    );
+  });
+
+  it('authorizes private documents only for the owner or an admin', async () => {
+    const doc = { visibility: 'private', ownerId: { toString: () => 'owner-1' }, purpose: 'kyc' };
+    assert.equal(await canAccessUpload(doc, null), false);
+    assert.equal(await canAccessUpload(doc, { id: 'other', role: 'client' }), false);
+    assert.equal(await canAccessUpload(doc, { id: 'owner-1', role: 'owner' }), true);
+    assert.equal(await canAccessUpload(doc, { id: 'admin-1', role: 'admin' }), true);
+    assert.equal(await canAccessUpload({ visibility: 'public', ownerId: { toString: () => 'owner-1' } }, null), true);
   });
 });
