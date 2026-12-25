@@ -77,7 +77,12 @@ export function ServicesPage() {
         <select value={type} onChange={(e) => setType(e.target.value)}>
           <option value="">{t('services.category')}</option>
           {categories.map((category) => (
-            <option key={category.key} value={category.key === 'cleaning' ? 'janitor' : category.key}>
+            <option
+              key={category.key}
+              value={
+                category.key === 'cleaning' ? 'janitor' : category.key === 'caregiving' ? 'caregiver' : category.key
+              }
+            >
               {lang === 'fr' ? category.labelFr : category.labelEn}
             </option>
           ))}

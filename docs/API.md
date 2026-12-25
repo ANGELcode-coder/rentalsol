@@ -169,7 +169,8 @@ Res 201: `{ job }`
 ### PUT /jobs/:id, DELETE /jobs/:id *(employer of that job)*
 
 ### POST /jobs/:id/apply *(seeker)*
-Body (multipart): `cv: File, certificates?: File[], message?`
+Body: `{ cvUrl, certificates?, coverLetter? }`
+Local upload references in `cvUrl` / `certificates` must belong to the applicant and use purpose `cv` or `certificate`.
 Res 201: `{ application }`
 
 ### GET /jobs/mine *(employer)* — own postings

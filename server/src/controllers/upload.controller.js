@@ -86,12 +86,14 @@ function referencesUpload(value, uploadId) {
 
 async function employerCanAccessCv(uploadDoc, user) {
   if (!user || user.role !== 'employer') return false;
-  if (!['cv', 'certificate', 'document'].includes(uploadDoc.purpose)) return false;
+  if (!['cv', 'certificate'].includes(uploadDoc.purpose)) return false;
 
   const uploadId = uploadIdString(uploadDoc);
-  if (!uploadId) return false;
+  const ownerId = uploadDoc.ownerId?.toString?.() || String(uploadDoc.ownerId || '');
+  if (!uploadId || !ownerId) return false;
 
   const applications = await JobApplication.find({
+    seekerId: ownerId,
     $or: [
       { cvUrl: uploadId },
       { cvUrl: `/api/v1/uploads/${uploadId}` },
@@ -99,14 +101,17 @@ async function employerCanAccessCv(uploadDoc, user) {
       { certificates: `/api/v1/uploads/${uploadId}` }
     ]
   })
-    .select('jobId cvUrl certificates')
+    .select('jobId cvUrl certificates seekerId')
     .lean();
 
-  const matching = applications.filter(
-    (application) =>
+  const matching = applications.filter((application) => {
+    const seekerId = application.seekerId?.toString?.() || String(application.seekerId || '');
+    if (seekerId !== ownerId) return false;
+    return (
       referencesUpload(application.cvUrl, uploadId) ||
       (application.certificates || []).some((cert) => referencesUpload(cert, uploadId))
-  );
+    );
+  });
   if (!matching.length) return false;
 
   const jobIds = matching.map((application) => application.jobId);
