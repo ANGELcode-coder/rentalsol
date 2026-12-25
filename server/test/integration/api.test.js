@@ -186,7 +186,7 @@ describe('API integration', () => {
     assert.equal(signed.status, 200);
 
     const updated = await Payment.findOne({ ref: payment.ref });
-    assert.equal(updated.status, 'success');
+    assert.equal(updated.status, 'completed');
 
     const notes = await Notification.find({ userId: client.user._id, type: 'payment' });
     assert.ok(notes.length >= 1);

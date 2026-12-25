@@ -2,6 +2,7 @@ import { Router } from 'express';
 import * as users from '../controllers/user.controller.js';
 import * as mod from '../controllers/moderation.controller.js';
 import * as stats from '../controllers/stats.controller.js';
+import * as kyc from '../controllers/kyc.controller.js';
 import { requireAuth, requireRole, requireActiveAccount } from '../middleware/auth.js';
 
 const router = Router();
@@ -32,6 +33,10 @@ router.put('/providers/:id/verify', mod.setProviderVerified);
 
 // /api/v1/admin/concierge
 router.get('/concierge', mod.listAllConcierge);
+
+// /api/v1/admin/kyc
+router.get('/kyc', kyc.listKyc);
+router.patch('/kyc/:userId', kyc.reviewKyc);
 
 // /api/v1/admin/stats
 router.get('/stats/overview', stats.statsOverview);

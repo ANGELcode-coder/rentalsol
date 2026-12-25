@@ -18,7 +18,8 @@ export const errors = {
     return e;
   },
   conflict: (msg = 'Conflict') => new AppError(409, msg, 'CONFLICT'),
-  rateLimited: (msg = 'Too many requests') => new AppError(429, msg, 'RATE_LIMITED')
+  rateLimited: (msg = 'Too many requests') => new AppError(429, msg, 'RATE_LIMITED'),
+  unavailable: (msg = 'Service unavailable') => new AppError(503, msg, 'PAYMENT_UNAVAILABLE')
 };
 
 // Wrap async route handlers to forward rejections to the error middleware.

@@ -3,8 +3,13 @@ import crypto from 'node:crypto';
 const SIGNATURE_HEADERS = [
   'x-webhook-signature',
   'x-payment-signature',
-  'x-hub-signature-256'
+  'x-hub-signature-256',
+  'x-campay-signature',
+  'x-orange-signature',
+  'x-mtn-signature'
 ];
+
+const TIMESTAMP_HEADERS = ['x-webhook-timestamp', 'x-timestamp', 'x-campay-timestamp'];
 
 export function readSignatureHeader(headers = {}) {
   for (const name of SIGNATURE_HEADERS) {
@@ -12,6 +17,29 @@ export function readSignatureHeader(headers = {}) {
     if (value) return String(value);
   }
   return '';
+}
+
+export function readTimestampHeader(headers = {}) {
+  for (const name of TIMESTAMP_HEADERS) {
+    const value = headers[name] || headers[name.toLowerCase()];
+    if (value) return String(value);
+  }
+  return '';
+}
+
+export function verifyWebhookTimestamp(timestampHeader, maxSkewSec = 300, nowMs = Date.now()) {
+  if (!timestampHeader) return true;
+  const raw = String(timestampHeader).trim();
+  let tsMs = Number(raw);
+  if (!Number.isFinite(tsMs)) {
+    const parsed = Date.parse(raw);
+    if (!Number.isFinite(parsed)) return false;
+    tsMs = parsed;
+  } else if (tsMs < 1e12) {
+    tsMs *= 1000;
+  }
+  const skewMs = Math.abs(nowMs - tsMs);
+  return skewMs <= Number(maxSkewSec) * 1000;
 }
 
 export function signWebhookPayload(rawBody, secret) {

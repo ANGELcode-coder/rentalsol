@@ -3,7 +3,9 @@ import { Link, useParams } from 'react-router-dom';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../components/Ui';
 import { useLanguage } from '../i18n/LanguageContext';
 import api, { apiErrorMessage } from '../services/api';
-import { formatFcfa, telLink, waLink } from '../utils/format';
+import WhatsAppButton from '../components/WhatsAppButton';
+import { formatFcfa, telLink } from '../utils/format';
+import { whatsappHref } from '../utils/whatsapp';
 
 export default function PropertyDetailPage() {
   const { id } = useParams();
@@ -117,7 +119,7 @@ export default function PropertyDetailPage() {
         <div className="row">
           <a
             className="btn"
-            href={waLink(whatsapp, listing.title)}
+            href={whatsappHref(whatsapp, lang, 'enquiry', { title: listing.title })}
             target="_blank"
             rel="noreferrer"
             onClick={() => {
@@ -144,6 +146,9 @@ export default function PropertyDetailPage() {
           {t('property.enquire')}
         </button>
         {feedback ? <p>{feedback}</p> : null}
+        <WhatsAppButton phone={whatsapp} kind="enquiry" vars={{ title: listing.title }} className="btn secondary">
+          {t('whatsapp.enquiry')}
+        </WhatsAppButton>
       </section>
       <section className="section">
         <h2>{t('property.reviews')}</h2>

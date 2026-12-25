@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge } from '../components/Ui';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
-import api, { apiErrorMessage, downloadPrivateFile, uploadFile } from '../services/api';
+import api, { apiErrorMessage, downloadPrivateFile, fetchPrivateBlobUrl, uploadFile } from '../services/api';
 import { CITIES, JOB_CATEGORIES, JOB_TYPES, LISTING_STATUSES, LISTING_TYPES, formatFcfa, labelize } from '../utils/format';
 
 function useTab(defaultTab) {
@@ -139,6 +139,14 @@ function ClientDashboard() {
               <p className="meta">
                 {item.serviceType} · {formatFcfa(item.price, lang)}
               </p>
+              {item.paymentStatus !== 'paid' ? (
+                <Link
+                  className="btn small"
+                  to={`/checkout?amount=${item.price}&bookingRef=${encodeURIComponent(item.ref)}&description=${encodeURIComponent(item.serviceType)}`}
+                >
+                  {t('dashboard.pay')}
+                </Link>
+              ) : null}
             </>
           )}
         />
@@ -150,6 +158,14 @@ function ClientDashboard() {
             <>
               <strong>{item.ref}</strong> <StatusBadge status={item.status} />
               <p>{item.details}</p>
+              {item.cost && item.paymentStatus !== 'paid' ? (
+                <Link
+                  className="btn small"
+                  to={`/checkout?amount=${item.cost}&conciergeRef=${encodeURIComponent(item.ref)}&description=${encodeURIComponent(item.type)}`}
+                >
+                  {t('dashboard.pay')}
+                </Link>
+              ) : null}
             </>
           )}
         />
@@ -792,6 +808,10 @@ function AdminDashboard() {
   const [providers, setProviders] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [kycQueue, setKycQueue] = useState([]);
+  const [kycNote, setKycNote] = useState('');
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [previewType, setPreviewType] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -799,13 +819,14 @@ function AdminDashboard() {
     setLoading(true);
     setError('');
     try {
-      const [stats, userRes, listingRes, providerRes, ticketRes, conciergeRes] = await Promise.all([
+      const [stats, userRes, listingRes, providerRes, ticketRes, conciergeRes, kycRes] = await Promise.all([
         api.get('/admin/stats/overview'),
         api.get('/admin/users', { params: { limit: 50 } }),
         api.get('/admin/listings', { params: { limit: 50 } }),
         api.get('/admin/providers', { params: { limit: 50 } }),
         api.get('/admin/tickets', { params: { limit: 50 } }),
-        api.get('/admin/concierge', { params: { limit: 50 } })
+        api.get('/admin/concierge', { params: { limit: 50 } }),
+        api.get('/admin/kyc', { params: { status: 'all', limit: 50 } })
       ]);
       setOverview(stats.data.overview);
       setUsers(userRes.data.users || []);
@@ -813,6 +834,7 @@ function AdminDashboard() {
       setProviders(providerRes.data.providers || []);
       setTickets(ticketRes.data.tickets || []);
       setRequests(conciergeRes.data.requests || []);
+      setKycQueue(kycRes.data.submissions || []);
     } catch (err) {
       setError(apiErrorMessage(err, t('common.error')));
     } finally {
@@ -828,9 +850,10 @@ function AdminDashboard() {
       api.get('/admin/listings', { params: { limit: 50 } }),
       api.get('/admin/providers', { params: { limit: 50 } }),
       api.get('/admin/tickets', { params: { limit: 50 } }),
-      api.get('/admin/concierge', { params: { limit: 50 } })
+      api.get('/admin/concierge', { params: { limit: 50 } }),
+      api.get('/admin/kyc', { params: { status: 'all', limit: 50 } })
     ])
-      .then(([statsRes, userRes, listingRes, providerRes, ticketRes, conciergeRes]) => {
+      .then(([statsRes, userRes, listingRes, providerRes, ticketRes, conciergeRes, kycRes]) => {
         if (cancelled) return;
         setOverview(statsRes.data.overview);
         setUsers(userRes.data.users || []);
@@ -838,6 +861,7 @@ function AdminDashboard() {
         setProviders(providerRes.data.providers || []);
         setTickets(ticketRes.data.tickets || []);
         setRequests(conciergeRes.data.requests || []);
+        setKycQueue(kycRes.data.submissions || []);
       })
       .catch((err) => {
         if (!cancelled) setError(apiErrorMessage(err, t('common.error')));
@@ -874,7 +898,8 @@ function AdminDashboard() {
           { id: 'listings', label: t('dashboard.moderation') },
           { id: 'services', label: t('dashboard.services') },
           { id: 'tickets', label: t('dashboard.ticketsAdmin') },
-          { id: 'concierge', label: t('dashboard.conciergeAdmin') }
+          { id: 'concierge', label: t('dashboard.conciergeAdmin') },
+          { id: 'kyc', label: t('dashboard.kyc') }
         ]}
         current={tab}
         onChange={setTab}
@@ -977,6 +1002,74 @@ function AdminDashboard() {
             </>
           )}
         />
+      ) : null}
+      {!loading && tab === 'kyc' ? (
+        <div className="table-list section">
+          <label>
+            {t('dashboard.kycNote')}
+            <input value={kycNote} onChange={(e) => setKycNote(e.target.value)} />
+          </label>
+          {previewUrl ? (
+            <div className="card card-body">
+              {previewType.startsWith('image/') ? (
+                <img src={previewUrl} alt={t('dashboard.kycPreview')} className="kyc-preview-image" />
+              ) : (
+                <object data={previewUrl} type={previewType || 'application/pdf'} className="kyc-preview">
+                  <a href={previewUrl} target="_blank" rel="noreferrer">
+                    {t('common.download')}
+                  </a>
+                </object>
+              )}
+            </div>
+          ) : null}
+          {kycQueue.map((item) => (
+            <article key={item.id} className="card card-body">
+              <strong>{item.name}</strong> <StatusBadge status={item.kycStatus} />
+              <p className="meta">
+                {item.email} · {item.role}
+              </p>
+              <div className="row">
+                {(item.kycDocuments || []).map((doc) => (
+                  <button
+                    key={doc.uploadId}
+                    className="btn small secondary"
+                    type="button"
+                    onClick={async () => {
+                      const blobUrl = await fetchPrivateBlobUrl(doc.url);
+                      setPreviewType(doc.mimeType || '');
+                      setPreviewUrl(blobUrl);
+                    }}
+                  >
+                    {t('dashboard.kycPreview')}: {doc.originalName || 'KYC'}
+                  </button>
+                ))}
+              </div>
+              {item.kycStatus === 'pending' ? (
+                <div className="row">
+                  <button
+                    className="btn small"
+                    type="button"
+                    onClick={() =>
+                      api.patch(`/admin/kyc/${item.id}`, { status: 'approved', note: kycNote }).then(load)
+                    }
+                  >
+                    {t('dashboard.kycApprove')}
+                  </button>
+                  <button
+                    className="btn small danger"
+                    type="button"
+                    onClick={() =>
+                      api.patch(`/admin/kyc/${item.id}`, { status: 'rejected', note: kycNote }).then(load)
+                    }
+                  >
+                    {t('dashboard.kycReject')}
+                  </button>
+                </div>
+              ) : null}
+            </article>
+          ))}
+          {!kycQueue.length ? <EmptyState /> : null}
+        </div>
       ) : null}
       {!loading && tab === 'concierge' ? (
         <ItemList

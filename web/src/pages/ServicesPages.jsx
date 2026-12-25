@@ -5,6 +5,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader } from '../components/
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
 import api, { apiErrorMessage } from '../services/api';
+import WhatsAppButton from '../components/WhatsAppButton';
 import { CITIES, formatFcfa, labelize } from '../utils/format';
 
 export function ServicesPage() {
@@ -132,6 +133,7 @@ export function ServiceDetailPage() {
     price: ''
   });
   const [feedback, setFeedback] = useState('');
+  const [booking, setBooking] = useState(null);
 
   async function load() {
     setLoading(true);
@@ -191,6 +193,7 @@ export function ServiceDetailPage() {
         requirements: form.requirements,
         price: Number(form.price)
       });
+      setBooking(res.data.booking);
       setFeedback(`${t('services.booked')} ${res.data.booking.ref}`);
     } catch (err) {
       setFeedback(apiErrorMessage(err, t('common.error')));
@@ -242,6 +245,29 @@ export function ServiceDetailPage() {
           </button>
         </form>
         {feedback ? <p>{feedback}</p> : null}
+        {booking ? (
+          <div className="row section">
+            <Link
+              className="btn gold"
+              to={`/checkout?amount=${booking.price}&bookingRef=${encodeURIComponent(booking.ref)}&description=${encodeURIComponent(booking.serviceType)}`}
+            >
+              {t('pay.payNow')}
+            </Link>
+            <WhatsAppButton
+              phone={provider.userId?.whatsappNumber || provider.userId?.phone}
+              kind="booking"
+              vars={{ ref: booking.ref, service: booking.serviceType }}
+              className="btn secondary"
+            />
+          </div>
+        ) : (
+          <WhatsAppButton
+            phone={provider.userId?.whatsappNumber || provider.userId?.phone}
+            kind="booking"
+            vars={{ service: provider.type }}
+            className="btn secondary"
+          />
+        )}
       </section>
     </>
   );

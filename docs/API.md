@@ -182,8 +182,10 @@ Res 201: `{ application }`
 ## 8. Payments (MTN + Orange)
 
 ### POST /payments/initiate *(auth)*
-Body: `{ provider: mtn|orange, amount, phone, bookingRef?, conciergeRef?, description }`
+Body: `{ provider: mtn_momo|orange_money|campay|mtn|orange, amount, phone, bookingRef?, conciergeRef?, description }`
+Phone must be a Cameroon mobile number (`+237 6XX XXX XXX`).
 Res 201: `{ paymentRef, provider, status: pending, redirect? }`
+Sandbox simulation runs only when `PAYMENT_SANDBOX=true`. Live providers without credentials fail closed with 503.
 
 ### POST /payments/confirm *(auth)*
 Body: `{ paymentRef, otp }` *(flows per provider gateway; adjust to actual gateway API)*
@@ -191,7 +193,8 @@ Res 200: `{ payment, status }`
 Sandbox/manual confirmation is allowed only when `PAYMENT_SANDBOX=true` or the caller is an admin. In production this endpoint is locked unless sandbox is explicitly enabled; live confirmation is webhook-driven.
 
 ### POST /payments/webhook *(provider → platform)*
-Provider-signed callback; no JWT. The raw body must be HMAC-SHA256 signed with `PAYMENT_WEBHOOK_SECRET` and sent as `X-Webhook-Signature` (or `X-Payment-Signature` / `X-Hub-Signature-256`). Unsigned or invalid signatures are rejected.
+### POST /payments/webhook/:provider *(mtn_momo|orange_money|campay)*
+Provider-signed callback; no JWT. The raw body must be HMAC-SHA256 signed with the provider webhook secret (or `PAYMENT_WEBHOOK_SECRET`) and sent as `X-Webhook-Signature` (or `X-Payment-Signature` / `X-Hub-Signature-256`). Optional `X-Webhook-Timestamp` is rejected outside a 5-minute window. Unsigned or invalid signatures return 401. Transitions are idempotent: `pending` → `completed` | `failed` | `expired`. A completed payment is never downgraded or credited twice.
 Res 200: `{ received: true }`
 
 ### GET /payments/:ref *(auth)*
@@ -201,7 +204,7 @@ Res 200: `{ payment, receiptUrl? }`
 ### Admin
 `GET /admin/payments?status=&provider=` → data for revenue/commissions/reports.
 
-Status enum: `pending → processing → success | failed | refunded`.
+Status enum: `pending → processing → completed | failed | expired | refunded` (`success` remains accepted as a paid alias).
 
 ---
 
@@ -259,6 +262,8 @@ Res 200: `{ id, url, provider, size, visibility }`
 - `GET /admin/listings` / `PUT /admin/listings/:id/status` / `PUT /admin/listings/:id/verify`
 - `GET /admin/providers` / `PUT /admin/providers/:id/verify`
 - `GET /admin/concierge` — concierge oversight
+- `GET /admin/kyc?status=pending|approved|rejected|all` — KYC review queue
+- `PATCH /admin/kyc/:userId` — `{ status: approved|rejected, note? }`
 - `GET /admin/tickets` / `PUT /admin/tickets/:ref/status`
 - `GET /admin/reports?range=weekly|monthly` → CSV/JSON.
 

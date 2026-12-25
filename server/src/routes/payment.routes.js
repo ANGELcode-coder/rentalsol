@@ -5,10 +5,9 @@ import { strictLimiter } from '../middleware/rateLimiter.js';
 
 const router = Router();
 
-// Webhook: no auth (provider-signed)
 router.post('/webhook', payments.paymentWebhook);
+router.post('/webhook/:provider', payments.paymentWebhookForProvider);
 
-// Authenticated payment flows
 router.use(requireAuth);
 router.post('/initiate', requireActiveAccount, strictLimiter, payments.initiatePayment);
 router.post('/confirm', requireActiveAccount, strictLimiter, payments.confirmPayment);

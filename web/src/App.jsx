@@ -19,6 +19,8 @@ const RegisterPage = lazy(() => import('./pages/AuthPages').then((mod) => ({ def
 const ForgotPasswordPage = lazy(() => import('./pages/AuthPages').then((mod) => ({ default: mod.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import('./pages/AuthPages').then((mod) => ({ default: mod.ResetPasswordPage })));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage'));
+const PaymentReceiptPage = lazy(() => import('./pages/PaymentReceiptPage'));
 
 export default function App() {
   return (
@@ -45,6 +47,22 @@ export default function App() {
                   element={
                     <ProtectedRoute>
                       <DashboardPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/checkout"
+                  element={
+                    <ProtectedRoute>
+                      <CheckoutPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/payments/:ref"
+                  element={
+                    <ProtectedRoute>
+                      <PaymentReceiptPage />
                     </ProtectedRoute>
                   }
                 />

@@ -96,8 +96,9 @@ smooth/
 | Listing status | `rent, sale, short, long` |
 | Listing state | `pending, active, suspended, removed` |
 | Request/booking status | `submitted, under_review, assigned, confirmed, in_progress, completed, cancelled` |
-| Payment status | `pending, processing, success, failed, refunded` |
-| Payment provider | `mtn, orange` |
+| Payment status | `pending, processing, success, completed, failed, expired, refunded` |
+| Payment provider | `mtn, orange, mtn_momo, orange_money, campay` |
+| KYC status | `none, pending, approved, rejected` |
 | Booking payment | `unpaid, pending, paid, refunded` |
 | Job status | `active, closed` |
 | Application status | `pending, reviewed, shortlisted, rejected, accepted` |
@@ -128,7 +129,7 @@ smooth/
 | `/api/v1/bookings` | create (BOK ref), status lifecycle, `/mine`, `/providers/mine` |
 | `/api/v1/concierge` | create (CON ref), `/mine`, `/providers/mine`, `GET /:ref`, status/assign |
 | `/api/v1/jobs` | browse/post, apply, applications + status (employer) |
-| `/api/v1/payments` | initiate (MTN/Orange), sandbox confirm, HMAC webhook, receipt |
+| `/api/v1/payments` | MTN MoMo / Orange Money / Campay adapters, signed `/webhook/:provider`, receipts |
 | `/api/v1/reviews` | create, `/target/:type/:id` w/ aggregated avg, `/mine` |
 | `/api/v1/notifications` | list, unread-count, mark read / read-all |
 | `/api/v1/tickets` | create (TCK ref), thread replies, admin status |

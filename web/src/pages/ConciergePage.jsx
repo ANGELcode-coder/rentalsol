@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { PageHeader, StatusBadge } from '../components/Ui';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
 import api, { apiErrorMessage } from '../services/api';
+import WhatsAppButton from '../components/WhatsAppButton';
 import { formatFcfa } from '../utils/format';
 
 const TYPES = ['errand', 'delivery', 'airport', 'admin', 'travel', 'bill'];
@@ -106,10 +107,23 @@ export default function ConciergePage() {
           </button>
         </form>
         {created ? (
-          <p>
-            {t('concierge.created')} <strong>{created.ref}</strong>
-          </p>
-        ) : null}
+          <div className="stack">
+            <p>
+              {t('concierge.created')} <strong>{created.ref}</strong>
+            </p>
+            {created.cost ? (
+              <Link
+                className="btn gold"
+                to={`/checkout?amount=${created.cost}&conciergeRef=${encodeURIComponent(created.ref)}&description=${encodeURIComponent(created.type)}`}
+              >
+                {t('pay.payNow')}
+              </Link>
+            ) : null}
+            <WhatsAppButton kind="concierge" vars={{ ref: created.ref, type: created.type }} className="btn secondary" />
+          </div>
+        ) : (
+          <WhatsAppButton kind="concierge" className="btn secondary" />
+        )}
         {error ? <p className="hint">{error}</p> : null}
       </section>
       <section className="card card-body section">
