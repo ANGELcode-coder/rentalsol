@@ -104,6 +104,7 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: DropdownButtonFormField<String>(
+                        key: const Key('properties-listing-type'),
                         initialValue: _status,
                         decoration: InputDecoration(labelText: t('property.listingType')),
                         items: [
@@ -122,8 +123,9 @@ class _PropertiesScreenState extends State<PropertiesScreen> {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
+                  key: const Key('properties-category'),
                   initialValue: _category,
-                  decoration: InputDecoration(labelText: t('property.listingType')),
+                  decoration: InputDecoration(labelText: t('property.category')),
                   items: [
                     DropdownMenuItem(value: '', child: Text(t('common.all'))),
                     ...kListingTypes.map((type) => DropdownMenuItem(value: type, child: Text(type))),

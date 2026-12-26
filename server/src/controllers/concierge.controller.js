@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { ConciergeRequest, ServiceProvider } from '../models/index.js';
+import { ConciergeRequest, Payment, ServiceProvider } from '../models/index.js';
 import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok, created } from '../utils/response.js';
@@ -9,6 +9,7 @@ import { assertPositiveXaf, publicConciergeCatalog, quoteConciergeOnCreate } fro
 import { notifyUser } from '../utils/notify.js';
 
 const ADMIN_STATUSES = [...REQUEST_STATUSES];
+const TERMINAL_QUOTE_STATUSES = ['cancelled', 'rejected', 'completed'];
 
 export const getConciergeCatalog = asyncHandler(async (_req, res) => {
   return ok(res, { catalog: publicConciergeCatalog() });
@@ -126,8 +127,23 @@ export const quoteConcierge = asyncHandler(async (req, res) => {
 
   const request = await findConciergeByIdOrRef(req.params.id);
   if (!request) throw errors.notFound('Request not found');
+  const stored = await ConciergeRequest.collection.findOne(
+    { _id: request._id },
+    { projection: { status: 1 } }
+  );
+  if (TERMINAL_QUOTE_STATUSES.includes(stored?.status || request.status)) {
+    throw errors.conflict('Cannot quote a cancelled, rejected, or completed request');
+  }
   if (request.paymentStatus === 'paid') {
     throw errors.conflict('Cannot change the quote after payment');
+  }
+
+  const pendingPayment = await Payment.findOne({
+    conciergeRef: request.ref,
+    status: 'pending'
+  }).select('_id ref status');
+  if (pendingPayment) {
+    throw errors.conflict('Cannot change the quote while a payment is pending');
   }
 
   request.cost = cost;

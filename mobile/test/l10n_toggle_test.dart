@@ -14,6 +14,12 @@ void main() {
     expect(translate('fr', 'nav.home'), 'Accueil');
     expect(translate('fr', 'pay.receiptTitle'), 'Reçu de paiement');
     expect(translate('en', 'hero.title'), contains('Homes'));
+    expect(translate('en', 'status.refunded'), 'Refunded');
+    expect(translate('fr', 'status.refunded'), 'Remboursé');
+    expect(translate('en', 'property.category'), 'Category');
+    expect(translate('fr', 'property.category'), 'Catégorie');
+    expect(translate('en', 'common.verified'), 'Verified');
+    expect(translate('fr', 'common.verified'), 'Vérifié');
   });
 
   testWidgets('language toggle switches shell labels instantly', (tester) async {

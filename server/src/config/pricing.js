@@ -229,6 +229,24 @@ export function computeBookingPrice({ serviceType, provider, duration }) {
   };
 }
 
+function quoteStatusMissing(request) {
+  if (!request) return true;
+  if (typeof request.$isDefault === 'function' && request.$isDefault('quoteStatus')) return true;
+  return request.quoteStatus == null || request.quoteStatus === '';
+}
+
+/// Resolves quote state for current and legacy concierge documents.
+/// Pre-quoteStatus records with cost > 0 are treated as quoted.
+export function resolveConciergeQuoteStatus(request) {
+  if (!quoteStatusMissing(request) && request.quoteStatus === 'quoted') return 'quoted';
+  if (!quoteStatusMissing(request) && request.quoteStatus === 'pending_quote') return 'pending_quote';
+  return Number(request?.cost) > 0 ? 'quoted' : 'pending_quote';
+}
+
+export function isConciergeAwaitingQuote(request) {
+  return !(Number(request?.cost) > 0) || resolveConciergeQuoteStatus(request) === 'pending_quote';
+}
+
 export function quoteConciergeOnCreate(type) {
   const catalog = catalogForConciergeType(type);
   if (!catalog) {

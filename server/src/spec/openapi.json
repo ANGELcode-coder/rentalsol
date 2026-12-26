@@ -2483,6 +2483,9 @@
           },
           "403": {
             "description": "Non-admin callers are rejected"
+          },
+          "409": {
+            "description": "Request is cancelled, rejected, or completed, already paid, or has a pending payment"
           }
         }
       }

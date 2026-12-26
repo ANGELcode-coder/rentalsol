@@ -622,6 +622,151 @@ describe('API integration', () => {
     assert.equal(paid.body.data.payment.amount, 7500);
   });
 
+  it('rejects admin quotes for terminal concierge requests and while a payment is pending', async () => {
+    const client = await createUser({ email: 'quote-guard-client@smooth.cm' });
+    const admin = await createUser({ email: 'quote-guard-admin@smooth.cm', role: 'admin' });
+
+    const cancelled = await request(app)
+      .post('/api/v1/concierge')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({ type: 'admin', details: 'Cancelled file request' });
+    assert.equal(cancelled.status, 201);
+    await ConciergeRequest.updateOne({ _id: cancelled.body.data.request._id }, { status: 'cancelled' });
+    const cancelledQuote = await request(app)
+      .patch(`/api/v1/admin/concierge/${cancelled.body.data.request._id}/quote`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ cost: 4000 });
+    assert.equal(cancelledQuote.status, 409);
+
+    const completed = await request(app)
+      .post('/api/v1/concierge')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({ type: 'travel', details: 'Completed itinerary' });
+    assert.equal(completed.status, 201);
+    await ConciergeRequest.updateOne({ _id: completed.body.data.request._id }, { status: 'completed' });
+    const completedQuote = await request(app)
+      .patch(`/api/v1/admin/concierge/${completed.body.data.request.ref}/quote`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ cost: 9000 });
+    assert.equal(completedQuote.status, 409);
+
+    const rejected = await request(app)
+      .post('/api/v1/concierge')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({ type: 'admin', details: 'Rejected paperwork' });
+    assert.equal(rejected.status, 201);
+    const rejectedDoc = await ConciergeRequest.findById(rejected.body.data.request._id);
+    await ConciergeRequest.collection.updateOne(
+      { _id: rejectedDoc._id },
+      { $set: { status: 'rejected' } }
+    );
+    const rejectedQuote = await request(app)
+      .patch(`/api/v1/admin/concierge/${rejected.body.data.request._id}/quote`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ cost: 3500 });
+    assert.equal(rejectedQuote.status, 409);
+
+    const quoted = await request(app)
+      .post('/api/v1/concierge')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({ type: 'admin', details: 'Need a quote before paying' });
+    assert.equal(quoted.status, 201);
+    const firstQuote = await request(app)
+      .patch(`/api/v1/admin/concierge/${quoted.body.data.request._id}/quote`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ cost: 7500 });
+    assert.equal(firstQuote.status, 200);
+
+    const pendingPay = await request(app)
+      .post('/api/v1/payments/initiate')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        provider: 'mtn_momo',
+        phone: '+237 670 123 456',
+        conciergeRef: quoted.body.data.request.ref
+      });
+    assert.equal(pendingPay.status, 201);
+    assert.equal(pendingPay.body.data.payment.status, 'pending');
+
+    const requote = await request(app)
+      .patch(`/api/v1/admin/concierge/${quoted.body.data.request._id}/quote`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ cost: 8200, quoteNotes: 'Updated after checkout started' });
+    assert.equal(requote.status, 409);
+    assert.match(requote.body.error.message, /pending/i);
+
+    const stored = await ConciergeRequest.findById(quoted.body.data.request._id);
+    assert.equal(stored.cost, 7500);
+  });
+
+  it('treats a legacy concierge record with cost > 0 and no quoteStatus as quoted and payable', async () => {
+    const client = await createUser({ email: 'legacy-quote@smooth.cm' });
+    const inserted = await ConciergeRequest.collection.insertOne({
+      ref: 'CON-LEGACY-PAID',
+      userId: client.user._id,
+      type: 'errand',
+      details: 'Legacy priced errand',
+      location: '',
+      city: 'Douala',
+      cost: 15000,
+      status: 'submitted',
+      paymentStatus: 'unpaid',
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+
+    const detail = await request(app)
+      .get('/api/v1/concierge/CON-LEGACY-PAID')
+      .set('Authorization', `Bearer ${client.token}`);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.data.request.cost, 15000);
+    assert.equal(detail.body.data.request.quoteStatus, 'quoted');
+
+    const unpaidLegacy = await ConciergeRequest.collection.insertOne({
+      ref: 'CON-LEGACY-UNQUOTED',
+      userId: client.user._id,
+      type: 'admin',
+      details: 'Legacy custom request without a price',
+      cost: 0,
+      status: 'submitted',
+      paymentStatus: 'unpaid',
+      createdAt: new Date(),
+      updatedAt: new Date()
+    });
+    const blocked = await request(app)
+      .post('/api/v1/payments/initiate')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        provider: 'mtn_momo',
+        phone: '+237 670 123 456',
+        conciergeRef: 'CON-LEGACY-UNQUOTED'
+      });
+    assert.equal(blocked.status, 400);
+
+    const initiated = await request(app)
+      .post('/api/v1/payments/initiate')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        provider: 'orange_money',
+        phone: '+237 690 123 456',
+        conciergeRef: 'CON-LEGACY-PAID'
+      });
+    assert.equal(initiated.status, 201);
+    assert.equal(initiated.body.data.payment.amount, 15000);
+
+    const confirmed = await request(app)
+      .post('/api/v1/payments/confirm')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({ paymentRef: initiated.body.data.payment.ref });
+    assert.equal(confirmed.status, 200);
+    assert.equal(confirmed.body.data.payment.status, 'completed');
+
+    const stored = await ConciergeRequest.findById(inserted.insertedId);
+    assert.equal(stored.paymentStatus, 'paid');
+    const leftover = await ConciergeRequest.collection.findOne({ _id: unpaidLegacy.insertedId });
+    assert.equal(leftover.cost, 0);
+  });
+
   it('exposes catalog prices on service categories and provider listings', async () => {
     const categories = await request(app).get('/api/v1/services/categories');
     assert.equal(categories.status, 200);

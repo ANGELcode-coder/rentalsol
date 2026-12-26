@@ -265,6 +265,7 @@ Map<String, dynamic> sampleProvider({
   String id = 'prov-1',
   String type = 'caregiver',
   String name = 'Martine Fossi',
+  bool verified = true,
 }) {
   return {
     '_id': id,
@@ -272,7 +273,7 @@ Map<String, dynamic> sampleProvider({
     'bio': 'Experienced home support.',
     'experienceYears': 5,
     'serviceAreas': ['Douala'],
-    'verified': true,
+    'verified': verified,
     'rating': 4.5,
     'pricing': {'hourly': 5000, 'daily': 25000},
     'rateXaf': 5000,
