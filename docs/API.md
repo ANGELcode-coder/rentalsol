@@ -235,6 +235,12 @@ Shape: `{ id, type, title, message, link, read, createdAt }`
 
 ## 11. Support Tickets
 
+### POST /support/chat
+Public, rate-limited Support AI.
+Body: `{ message, language?: en|fr, history?: [{ role: user|assistant, content }] }`
+Res 200: `{ reply, topic, source, language, contact: { name, phone, whatsapp, email } }`
+Empty or overly long messages return **400**. When no `SUPPORT_AI_API_KEY` / `OPENAI_API_KEY` / `XAI_API_KEY` is configured, the built-in EN/FR knowledge base answers. Complex support and project questions hand off to Angel on WhatsApp `+237 681 286 500` or `ngohangelzee@gmail.com`.
+
 ### POST /tickets *(auth)*
 Body: `{ subject, message, category }`
 Res 201: `{ ticket, ref }`

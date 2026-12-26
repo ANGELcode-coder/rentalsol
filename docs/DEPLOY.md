@@ -26,6 +26,7 @@ Copy `server/.env.example` and set at least:
 | `ORANGE_MONEY_*` | Client id/secret or auth header, merchant key, country `cm`. Set `ORANGE_MONEY_NOTIF_URL` to the public webhook URL. |
 | `CAMPAY_*` | Username/password or permanent token, webhook secret |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Password-reset mail |
+| `SUPPORT_AI_API_KEY`, `SUPPORT_AI_BASE_URL`, `SUPPORT_AI_MODEL` | Optional OpenAI-compatible Support AI. Empty keys keep the built-in EN/FR knowledge base. `OPENAI_API_KEY` or `XAI_API_KEY` are accepted fallbacks. |
 
 Webhook URLs to register with providers:
 

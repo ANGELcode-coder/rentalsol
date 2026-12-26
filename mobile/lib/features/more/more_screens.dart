@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/config/contact.dart';
 import '../../core/constants.dart';
 import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
@@ -47,6 +48,32 @@ class MoreScreen extends StatelessWidget {
                 MaterialPageRoute<void>(builder: (_) => const MyBookingsScreen()),
               );
             },
+          ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.support_agent_outlined),
+            title: Text(t('contact.title')),
+            subtitle: Text(t('contact.body')),
+          ),
+          ListTile(
+            leading: const Icon(Icons.chat_outlined),
+            title: Text(t('contact.whatsapp')),
+            subtitle: const Text(ContactConfig.phoneDisplay),
+            onTap: () => openWhatsApp(
+              ContactConfig.whatsappDigits,
+              text: ContactConfig.whatsappPrefill(context.read<LocaleController>().lang),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.phone_outlined),
+            title: Text(t('contact.call')),
+            onTap: () => openPhoneCall(ContactConfig.phoneE164),
+          ),
+          ListTile(
+            leading: const Icon(Icons.email_outlined),
+            title: Text(t('contact.email')),
+            subtitle: const Text(ContactConfig.email),
+            onTap: () => defaultOpenUrl(Uri.parse(ContactConfig.mailtoHref(subject: 'SMOOTH support'))),
           ),
         ],
       ),

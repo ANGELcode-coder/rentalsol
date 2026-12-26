@@ -18,8 +18,12 @@ const MESSAGES = {
       `Bonjour SMOOTH, j'ai besoin d'aide pour ma demande de conciergerie ${ref || ''}${type ? ` (${type})` : ''}.`.trim()
   },
   support: {
-    en: () => 'Hello SMOOTH, I need assistance.',
-    fr: () => "Bonjour SMOOTH, j'ai besoin d'assistance."
+    en: () => 'Hello Angel, I need SMOOTH support.',
+    fr: () => "Bonjour Angel, j'ai besoin d'assistance SMOOTH."
+  },
+  projects: {
+    en: () => 'Hello Angel, I would like to discuss a project or extra support on WhatsApp.',
+    fr: () => "Bonjour Angel, je souhaite discuter d'un projet ou d'un support supplémentaire sur WhatsApp."
   }
 };
 

@@ -223,6 +223,13 @@ const Map<String, Map<String, dynamic>> translations = {
       'jobs': 'Jobs',
       'bookings': 'My bookings',
     },
+    'contact': {
+      'title': 'Contact Angel',
+      'body': 'Contact me for more support or projects on WhatsApp.',
+      'whatsapp': 'WhatsApp +237 681 286 500',
+      'call': 'Call +237 681 286 500',
+      'email': 'Email ngohangelzee@gmail.com',
+    },
     'status': {
       'submitted': 'Submitted',
       'under_review': 'Under review',
@@ -473,6 +480,13 @@ const Map<String, Map<String, dynamic>> translations = {
       'concierge': 'Conciergerie',
       'jobs': 'Emplois',
       'bookings': 'Mes réservations',
+    },
+    'contact': {
+      'title': 'Contacter Angel',
+      'body': 'Contactez-moi pour plus de support ou des projets sur WhatsApp.',
+      'whatsapp': 'WhatsApp +237 681 286 500',
+      'call': 'Appeler +237 681 286 500',
+      'email': 'E-mail ngohangelzee@gmail.com',
     },
     'status': {
       'submitted': 'Soumise',
