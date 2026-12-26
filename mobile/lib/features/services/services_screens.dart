@@ -142,8 +142,18 @@ class _ServicesScreenState extends State<ServicesScreen> {
                                 margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                 child: ListTile(
                                   title: Text(provider.displayName),
-                                  subtitle: Text(
-                                    '${provider.type} · ${provider.serviceAreas.join(', ')} · ${t('common.verified')}: ${provider.verified}',
+                                  subtitle: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text('${provider.type} · ${provider.serviceAreas.join(', ')}'),
+                                      if (provider.verified) ...[
+                                        const SizedBox(height: 4),
+                                        StatusChip(
+                                          key: Key('provider-verified-${provider.id}'),
+                                          label: t('common.verified'),
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                   trailing: provider.displayRate > 0
                                       ? PriceText(formatFcfa(provider.displayRate, lang: locale.lang))
