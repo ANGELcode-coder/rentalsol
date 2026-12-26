@@ -180,7 +180,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             const SizedBox(height: 12),
             Text(t('pay.loginHint')),
           ],
-          if (widget.amount <= 0) Text(t('pay.missingAmount')),
+          if (widget.amount <= 0)
+            Text(
+              widget.conciergeRef != null && widget.conciergeRef!.isNotEmpty
+                  ? t('pay.awaitingQuote')
+                  : t('pay.missingAmount'),
+            ),
           const SizedBox(height: 16),
           if (_payment == null) ...[
             TextField(

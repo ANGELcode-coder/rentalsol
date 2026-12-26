@@ -1,21 +1,29 @@
+import mongoose from 'mongoose';
 import { ConciergeRequest, ServiceProvider } from '../models/index.js';
 import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok, created } from '../utils/response.js';
 import { generateRef } from '../utils/generateRef.js';
 import { CONCIERGE_TYPES, REQUEST_STATUSES } from '../config/constants.js';
+import { assertPositiveXaf, publicConciergeCatalog, quoteConciergeOnCreate } from '../config/pricing.js';
 import { notifyUser } from '../utils/notify.js';
 
 const ADMIN_STATUSES = [...REQUEST_STATUSES];
 
+export const getConciergeCatalog = asyncHandler(async (_req, res) => {
+  return ok(res, { catalog: publicConciergeCatalog() });
+});
+
 // POST /concierge — client creates request
 export const createConcierge = asyncHandler(async (req, res) => {
-  const { type, details, location, city, date, time, cost } = req.body;
+  const { type, details, location, city, date, time } = req.body;
   if (!type) throw errors.validation('type is required');
   if (!CONCIERGE_TYPES.includes(type)) {
     throw errors.validation('Invalid concierge type', { type });
   }
   if (!details) throw errors.validation('details are required');
+
+  const priced = quoteConciergeOnCreate(type);
 
   const request = await ConciergeRequest.create({
     ref: generateRef('CON'),
@@ -26,7 +34,10 @@ export const createConcierge = asyncHandler(async (req, res) => {
     city: city || '',
     date: date ? new Date(date) : null,
     time: time || '',
-    cost: cost !== undefined ? Number(cost) : 0,
+    cost: priced.cost,
+    quoteStatus: priced.quoteStatus,
+    quoteNotes: '',
+    quotedAt: priced.quoteStatus === 'quoted' ? new Date() : null,
     status: 'submitted'
   });
 
@@ -97,6 +108,42 @@ export const getConcierge = asyncHandler(async (req, res) => {
   if (!isOwner && !isAssignee && req.user.role !== 'admin') {
     throw errors.forbidden('You do not have access to this request');
   }
+  return ok(res, { request });
+});
+
+async function findConciergeByIdOrRef(idOrRef) {
+  if (mongoose.isValidObjectId(idOrRef)) {
+    const byId = await ConciergeRequest.findById(idOrRef);
+    if (byId) return byId;
+  }
+  return ConciergeRequest.findOne({ ref: idOrRef });
+}
+
+// PATCH /admin/concierge/:id/quote — admin sets the official XAF cost
+export const quoteConcierge = asyncHandler(async (req, res) => {
+  const cost = assertPositiveXaf(req.body.cost, 'cost');
+  const quoteNotes = req.body.quoteNotes === undefined ? undefined : String(req.body.quoteNotes || '').trim();
+
+  const request = await findConciergeByIdOrRef(req.params.id);
+  if (!request) throw errors.notFound('Request not found');
+  if (request.paymentStatus === 'paid') {
+    throw errors.conflict('Cannot change the quote after payment');
+  }
+
+  request.cost = cost;
+  request.quoteStatus = 'quoted';
+  request.quotedAt = new Date();
+  request.quotedBy = req.user.id;
+  if (quoteNotes !== undefined) request.quoteNotes = quoteNotes;
+  await request.save();
+
+  await notifyUser(request.userId, {
+    type: 'concierge',
+    title: 'Concierge quote ready',
+    message: `Request ${request.ref} was quoted at ${cost} XAF.`,
+    link: `/concierge/${request.ref}`
+  });
+
   return ok(res, { request });
 });
 

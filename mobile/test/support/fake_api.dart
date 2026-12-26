@@ -69,7 +69,10 @@ class FakeApiClient extends ApiClient {
       return _ok({'listing': listing});
     }
     if (path == '/services/categories') {
-      return _ok({'categories': categories});
+      return _ok({'categories': categories, 'conciergeCatalog': sampleConciergeCatalog()});
+    }
+    if (path == '/concierge/catalog') {
+      return _ok({'catalog': sampleConciergeCatalog()});
     }
     if (path == '/services/providers') {
       var items = providers;
@@ -178,7 +181,7 @@ class FakeApiClient extends ApiClient {
           'ref': 'BOK-TEST',
           'serviceType': asMap(body)['serviceType'],
           'status': 'submitted',
-          'price': asMap(body)['price'],
+          'price': 5000,
           'paymentStatus': 'unpaid',
         },
       });
@@ -190,7 +193,8 @@ class FakeApiClient extends ApiClient {
           'type': asMap(body)['type'],
           'details': asMap(body)['details'],
           'status': 'submitted',
-          'cost': asMap(body)['cost'] ?? 0,
+          'cost': asMap(body)['type'] == 'admin' || asMap(body)['type'] == 'travel' ? 0 : 5000,
+          'quoteStatus': asMap(body)['type'] == 'admin' || asMap(body)['type'] == 'travel' ? 'pending_quote' : 'quoted',
           'paymentStatus': 'unpaid',
         },
       });
@@ -271,6 +275,9 @@ Map<String, dynamic> sampleProvider({
     'verified': true,
     'rating': 4.5,
     'pricing': {'hourly': 5000, 'daily': 25000},
+    'rateXaf': 5000,
+    'rateUnit': 'hour',
+    'catalogRateXaf': 6000,
     'userId': {
       '_id': 'prov-user',
       'name': name,
@@ -286,7 +293,16 @@ Map<String, dynamic> sampleProvider({
 }
 
 List<Map<String, dynamic>> sampleCategories() => [
-      {'key': 'cleaning', 'labelEn': 'Cleaning', 'labelFr': 'Nettoyage', 'icon': 'cleaning'},
-      {'key': 'caregiving', 'labelEn': 'Caregiving', 'labelFr': 'Soins à domicile', 'icon': 'caregiving'},
-      {'key': 'chef', 'labelEn': 'House Chef', 'labelFr': 'Cuisinier', 'icon': 'chef'},
+      {'key': 'cleaning', 'labelEn': 'Cleaning', 'labelFr': 'Nettoyage', 'icon': 'cleaning', 'priceXaf': 5000, 'unit': 'hour'},
+      {'key': 'caregiving', 'labelEn': 'Caregiving', 'labelFr': 'Soins à domicile', 'icon': 'caregiving', 'priceXaf': 6000, 'unit': 'hour'},
+      {'key': 'chef', 'labelEn': 'House Chef', 'labelFr': 'Cuisinier', 'icon': 'chef', 'priceXaf': 30000, 'unit': 'day'},
+    ];
+
+List<Map<String, dynamic>> sampleConciergeCatalog() => [
+      {'type': 'errand', 'priceXaf': 5000, 'requiresQuote': false, 'quoteStatus': 'quoted'},
+      {'type': 'delivery', 'priceXaf': 4000, 'requiresQuote': false, 'quoteStatus': 'quoted'},
+      {'type': 'airport', 'priceXaf': 15000, 'requiresQuote': false, 'quoteStatus': 'quoted'},
+      {'type': 'admin', 'priceXaf': 0, 'requiresQuote': true, 'quoteStatus': 'pending_quote'},
+      {'type': 'travel', 'priceXaf': 0, 'requiresQuote': true, 'quoteStatus': 'pending_quote'},
+      {'type': 'bill', 'priceXaf': 2500, 'requiresQuote': false, 'quoteStatus': 'quoted'},
     ];

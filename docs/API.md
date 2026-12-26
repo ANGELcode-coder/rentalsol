@@ -96,14 +96,14 @@ Res 201: `{ enquiry, contactInfo }`
 ## 4. Services & Providers
 
 ### GET /services/categories (public)
-Res: `{ categories: [{ key, labelEn, labelFr, icon }] }` — cleaning, caregiving, chef, driver, errand, travel, admin, bills
+Res: `{ categories: [{ key, labelEn, labelFr, icon, unit, priceXaf, hourlyXaf, dailyXaf, currency }], conciergeCatalog: [{ type, priceXaf, requiresQuote, quoteStatus, currency }] }` — cleaning, caregiving, chef, driver, errand, travel, administrative, bills. Prices are authoritative XAF catalog rates.
 
 ### GET /services/providers (public, paginated)
 Query: `type, city, verified, minRating, page, limit`
-Res: `{ providers[], meta }`
+Res: `{ providers[], meta }` — each provider includes `rateXaf`, `rateUnit`, `rateSource`, and `catalogRateXaf`.
 
 ### GET /services/providers/:id (public)
-Res: `{ provider }`
+Res: `{ provider }` including the same authoritative rate fields.
 
 ### POST /services/providers *(provider)*
 Body: `{ type, skills[], experience, availability[], serviceAreas[], languages[], pricing, references[], bio }`
@@ -117,7 +117,8 @@ Body: partial → 200 `{ provider }`
 ## 5. Bookings
 
 ### POST /bookings *(client)*
-Body: `{ serviceType, providerId?, listingId?, location, city, date, time, duration?, requirements, price }`
+Body: `{ serviceType, providerId?, listingId?, location, city, date, time, duration?, requirements }`
+Client-supplied `price` is ignored. The server stores a positive XAF `price` from the provider's verified rate (hourly/daily × validated duration) or the catalog rate. Duration bounds: integer hours `1..24` or days `1..30`.
 Res 201: `{ booking, ref, paymentIntent? }` — ref e.g. `SM-XXXXXX`
 
 ### GET /bookings/:ref *(owner of booking)*
@@ -141,8 +142,12 @@ Status enum: `submitted → under_review → assigned → confirmed → in_progr
 
 ## 6. Concierge
 
+### GET /concierge/catalog (public)
+Res: `{ catalog: [{ type, priceXaf, requiresQuote, quoteStatus, currency }] }`
+
 ### POST /concierge *(client)*
-Body: `{ type: errand|delivery|airport|admin|travel|bill, details, location, date, time, cost }`
+Body: `{ type: errand|delivery|airport|admin|travel|bill, details, location, date, time }`
+Client-supplied `cost` is ignored. Standard types receive the catalog `cost` and `quoteStatus: quoted`. Custom types (`admin`, `travel`) are stored with `cost: 0` and `quoteStatus: pending_quote`.
 Res 201: `{ request, ref }`
 
 ### GET /concierge/mine *(client)* — list & track; query `status, page, limit`
@@ -184,6 +189,7 @@ Res 201: `{ application }`
 ### POST /payments/initiate *(auth)*
 Body: `{ provider: mtn_momo|orange_money|campay|mtn|orange, amount, phone, bookingRef?, conciergeRef?, description }`
 Phone must be a Cameroon mobile number (`+237 6XX XXX XXX`).
+When `bookingRef` or `conciergeRef` is set, the charged amount is the linked record's server `price`/`cost`. If that amount is `<= 0` (unquoted concierge), the API fails closed with 400 and never falls back to the client `amount`.
 Res 201: `{ paymentRef, provider, status: pending, redirect? }`
 Sandbox simulation runs only when `PAYMENT_SANDBOX=true`. Live providers without credentials fail closed with 503.
 
@@ -262,6 +268,7 @@ Res 200: `{ id, url, provider, size, visibility }`
 - `GET /admin/listings` / `PUT /admin/listings/:id/status` / `PUT /admin/listings/:id/verify`
 - `GET /admin/providers` / `PUT /admin/providers/:id/verify`
 - `GET /admin/concierge` — concierge oversight
+- `PATCH /admin/concierge/:id/quote` — `{ cost, quoteNotes? }` sets a positive integer XAF `cost` and `quoteStatus: quoted`. Admin only.
 - `GET /admin/kyc?status=pending|approved|rejected|all` — KYC review queue
 - `PATCH /admin/kyc/:userId` — `{ status: approved|rejected, note?, activateAccount? }`. Approving KYC sets `verified: true`. When `activateAccount` is omitted, a `pending` account is moved to `active`.
 - `GET /admin/tickets` / `PUT /admin/tickets/:ref/status`

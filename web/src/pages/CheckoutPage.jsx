@@ -17,7 +17,7 @@ export default function CheckoutPage() {
   const linked = Boolean(bookingRef || conciergeRef);
   const linkedKey = `${bookingRef}|${conciergeRef}`;
 
-  const [resolved, setResolved] = useState({ key: '', amount: 0, error: '' });
+  const [resolved, setResolved] = useState({ key: '', amount: 0, error: '', awaitingQuote: false });
 
   useEffect(() => {
     if (!user || !linked) return undefined;
@@ -32,17 +32,21 @@ export default function CheckoutPage() {
             setResolved({
               key: linkedKey,
               amount: Number(res.data.booking?.price || 0),
-              error: ''
+              error: '',
+              awaitingQuote: false
             });
           }
           return;
         }
         const res = await api.get(`/concierge/${encodeURIComponent(conciergeRef)}`);
         if (!cancelled) {
+          const cost = Number(res.data.request?.cost || 0);
+          const awaitingQuote = cost <= 0 || res.data.request?.quoteStatus === 'pending_quote';
           setResolved({
             key: linkedKey,
-            amount: Number(res.data.request?.cost || 0),
-            error: ''
+            amount: cost,
+            error: '',
+            awaitingQuote
           });
         }
       } catch (err) {
@@ -50,6 +54,7 @@ export default function CheckoutPage() {
           setResolved({
             key: linkedKey,
             amount: 0,
+            awaitingQuote: false,
             error: apiErrorMessage(err, t('common.error'))
           });
         }
@@ -65,7 +70,8 @@ export default function CheckoutPage() {
   const loading = Boolean(user && linked && resolved.key !== linkedKey);
   const error = linked ? resolved.error : '';
   const amount = linked ? Number(resolved.key === linkedKey ? resolved.amount : 0) : queryAmount;
-  const ready = useMemo(() => amount > 0, [amount]);
+  const awaitingQuote = Boolean(linked && resolved.key === linkedKey && resolved.awaitingQuote);
+  const ready = useMemo(() => amount > 0 && !awaitingQuote, [amount, awaitingQuote]);
 
   if (!user) {
     return (
@@ -92,7 +98,8 @@ export default function CheckoutPage() {
           defaultPhone={user.phone}
         />
       ) : null}
-      {!loading && !error && !ready ? <p className="notice">{t('pay.missingAmount')}</p> : null}
+      {!loading && !error && awaitingQuote ? <p className="notice">{t('pay.awaitingQuote')}</p> : null}
+      {!loading && !error && !ready && !awaitingQuote ? <p className="notice">{t('pay.missingAmount')}</p> : null}
     </>
   );
 }

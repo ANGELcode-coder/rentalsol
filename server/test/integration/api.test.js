@@ -2,7 +2,8 @@ import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import app from '../../src/app.js';
-import { Listing, Review, Payment, Notification, Job, JobApplication, User, ServiceBooking, ConciergeRequest } from '../../src/models/index.js';
+import { Listing, Review, Payment, Notification, Job, JobApplication, User, ServiceBooking, ConciergeRequest, ServiceProvider } from '../../src/models/index.js';
+import { SERVICE_CATALOG, CONCIERGE_CATALOG } from '../../src/config/pricing.js';
 import { signWebhookPayload } from '../../src/utils/paymentSecurity.js';
 import {
   startMemoryMongo,
@@ -204,6 +205,7 @@ describe('API integration', () => {
         city: 'Douala'
       });
     assert.equal(res.status, 201);
+    assert.equal(res.body.data.booking.price, SERVICE_CATALOG.cleaning.priceXaf);
     const notes = await Notification.find({ userId: client.user._id, type: 'booking' });
     assert.equal(notes.length, 1);
   });
@@ -416,6 +418,8 @@ describe('API integration', () => {
       });
     assert.equal(bookingRes.status, 201);
     const bookingRef = bookingRes.body.data.booking.ref;
+    const bookingPrice = SERVICE_CATALOG.cleaning.priceXaf;
+    assert.equal(bookingRes.body.data.booking.price, bookingPrice);
 
     const mismatch = await request(app)
       .post('/api/v1/payments/initiate')
@@ -433,12 +437,12 @@ describe('API integration', () => {
       .set('Authorization', `Bearer ${client.token}`)
       .send({
         provider: 'mtn_momo',
-        amount: 20000,
+        amount: bookingPrice,
         phone: '+237 670 123 456',
         bookingRef
       });
     assert.equal(matched.status, 201);
-    assert.equal(matched.body.data.payment.amount, 20000);
+    assert.equal(matched.body.data.payment.amount, bookingPrice);
 
     const omitted = await request(app)
       .post('/api/v1/payments/initiate')
@@ -449,7 +453,7 @@ describe('API integration', () => {
         bookingRef
       });
     assert.equal(omitted.status, 201);
-    assert.equal(omitted.body.data.payment.amount, 20000);
+    assert.equal(omitted.body.data.payment.amount, bookingPrice);
 
     const conciergeRes = await request(app)
       .post('/api/v1/concierge')
@@ -457,6 +461,8 @@ describe('API integration', () => {
       .send({ type: 'airport', details: 'Pickup at DLA', cost: 15000 });
     assert.equal(conciergeRes.status, 201);
     const conciergeRef = conciergeRes.body.data.request.ref;
+    const conciergeCost = CONCIERGE_CATALOG.airport.priceXaf;
+    assert.equal(conciergeRes.body.data.request.cost, conciergeCost);
 
     const conciergeMismatch = await request(app)
       .post('/api/v1/payments/initiate')
@@ -478,12 +484,158 @@ describe('API integration', () => {
         conciergeRef
       });
     assert.equal(conciergeOk.status, 201);
-    assert.equal(conciergeOk.body.data.payment.amount, 15000);
+    assert.equal(conciergeOk.body.data.payment.amount, conciergeCost);
 
     const storedBooking = await ServiceBooking.findOne({ ref: bookingRef });
     const storedConcierge = await ConciergeRequest.findOne({ ref: conciergeRef });
-    assert.equal(storedBooking.price, 20000);
-    assert.equal(storedConcierge.cost, 15000);
+    assert.equal(storedBooking.price, bookingPrice);
+    assert.equal(storedConcierge.cost, conciergeCost);
+  });
+
+  it('ignores a tampered client booking price and stores the server catalog or provider rate', async () => {
+    const client = await createUser({ email: 'tamper-booking@smooth.cm' });
+    const catalogBooking = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        serviceType: 'cleaning',
+        date: '2026-10-02',
+        duration: '4h',
+        price: 1,
+        city: 'Douala'
+      });
+    assert.equal(catalogBooking.status, 201);
+    assert.equal(catalogBooking.body.data.booking.price, SERVICE_CATALOG.cleaning.hourlyXaf * 4);
+    assert.notEqual(catalogBooking.body.data.booking.price, 1);
+
+    const providerUser = await createUser({ email: 'priced-provider@smooth.cm', role: 'provider' });
+    const provider = await ServiceProvider.create({
+      userId: providerUser.user._id,
+      type: 'janitor',
+      verified: true,
+      pricing: { hourly: 7000, daily: 25000 }
+    });
+    const providerBooking = await request(app)
+      .post('/api/v1/bookings')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        serviceType: 'cleaning',
+        providerId: provider._id.toString(),
+        date: '2026-10-03',
+        duration: 3,
+        price: 1
+      });
+    assert.equal(providerBooking.status, 201);
+    assert.equal(providerBooking.body.data.booking.price, 21000);
+
+    const stored = await ServiceBooking.findOne({ ref: catalogBooking.body.data.booking.ref });
+    assert.equal(stored.price, SERVICE_CATALOG.cleaning.hourlyXaf * 4);
+  });
+
+  it('ignores a tampered client concierge cost and applies catalog or pending_quote pricing', async () => {
+    const client = await createUser({ email: 'tamper-concierge@smooth.cm' });
+    const standard = await request(app)
+      .post('/api/v1/concierge')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({ type: 'errand', details: 'Buy groceries', cost: 1 });
+    assert.equal(standard.status, 201);
+    assert.equal(standard.body.data.request.cost, CONCIERGE_CATALOG.errand.priceXaf);
+    assert.equal(standard.body.data.request.quoteStatus, 'quoted');
+    assert.notEqual(standard.body.data.request.cost, 1);
+
+    const custom = await request(app)
+      .post('/api/v1/concierge')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({ type: 'admin', details: 'Prepare a residency file', cost: 1 });
+    assert.equal(custom.status, 201);
+    assert.equal(custom.body.data.request.cost, 0);
+    assert.equal(custom.body.data.request.quoteStatus, 'pending_quote');
+  });
+
+  it('rejects payment initiation for an unquoted concierge request even if the client sends an amount', async () => {
+    const client = await createUser({ email: 'unquoted-pay@smooth.cm' });
+    const created = await request(app)
+      .post('/api/v1/concierge')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({ type: 'travel', details: 'Need a custom itinerary', cost: 1 });
+    assert.equal(created.status, 201);
+    assert.equal(created.body.data.request.cost, 0);
+
+    const rejected = await request(app)
+      .post('/api/v1/payments/initiate')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        provider: 'mtn_momo',
+        amount: 5000,
+        phone: '+237 670 123 456',
+        conciergeRef: created.body.data.request.ref
+      });
+    assert.equal(rejected.status, 400);
+    assert.match(rejected.body.error.message, /awaiting an admin price quote/i);
+  });
+
+  it('lets only admins quote concierge requests and then enforces the quoted payment amount', async () => {
+    const client = await createUser({ email: 'quote-client@smooth.cm' });
+    const admin = await createUser({ email: 'quote-admin@smooth.cm', role: 'admin' });
+    const created = await request(app)
+      .post('/api/v1/concierge')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({ type: 'admin', details: 'Collect a birth certificate copy' });
+    assert.equal(created.status, 201);
+    const requestId = created.body.data.request._id;
+    const conciergeRef = created.body.data.request.ref;
+
+    const forbidden = await request(app)
+      .patch(`/api/v1/admin/concierge/${requestId}/quote`)
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({ cost: 7500, quoteNotes: 'Standard file handling' });
+    assert.equal(forbidden.status, 403);
+
+    const quoted = await request(app)
+      .patch(`/api/v1/admin/concierge/${requestId}/quote`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ cost: 7500, quoteNotes: 'Standard file handling' });
+    assert.equal(quoted.status, 200);
+    assert.equal(quoted.body.data.request.cost, 7500);
+    assert.equal(quoted.body.data.request.quoteStatus, 'quoted');
+
+    const mismatch = await request(app)
+      .post('/api/v1/payments/initiate')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        provider: 'orange_money',
+        amount: 5000,
+        phone: '+237 690 123 456',
+        conciergeRef
+      });
+    assert.equal(mismatch.status, 400);
+
+    const paid = await request(app)
+      .post('/api/v1/payments/initiate')
+      .set('Authorization', `Bearer ${client.token}`)
+      .send({
+        provider: 'orange_money',
+        phone: '+237 690 123 456',
+        conciergeRef
+      });
+    assert.equal(paid.status, 201);
+    assert.equal(paid.body.data.payment.amount, 7500);
+  });
+
+  it('exposes catalog prices on service categories and provider listings', async () => {
+    const categories = await request(app).get('/api/v1/services/categories');
+    assert.equal(categories.status, 200);
+    const cleaning = categories.body.data.categories.find((item) => item.key === 'cleaning');
+    assert.equal(cleaning.priceXaf, SERVICE_CATALOG.cleaning.priceXaf);
+    assert.equal(cleaning.currency, 'XAF');
+    assert.ok(Array.isArray(categories.body.data.conciergeCatalog));
+
+    const catalog = await request(app).get('/api/v1/concierge/catalog');
+    assert.equal(catalog.status, 200);
+    const airport = catalog.body.data.catalog.find((item) => item.type === 'airport');
+    assert.equal(airport.priceXaf, CONCIERGE_CATALOG.airport.priceXaf);
+    const adminType = catalog.body.data.catalog.find((item) => item.type === 'admin');
+    assert.equal(adminType.requiresQuote, true);
   });
 
   it('accepts an Orange Money webhook with a valid notif_token and rejects a bad token', async () => {

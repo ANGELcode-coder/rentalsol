@@ -561,10 +561,10 @@
         "tags": [
           "services"
         ],
-        "summary": "Service categories (bilingual EN/FR)",
+        "summary": "Service categories with authoritative XAF catalog prices (bilingual EN/FR)",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK. categories[] include priceXaf, hourlyXaf, dailyXaf, unit, currency. conciergeCatalog[] lists standard prices and requiresQuote flags."
           }
         }
       }
@@ -574,7 +574,7 @@
         "tags": [
           "services"
         ],
-        "summary": "Browse providers (filters: type, city, verified)",
+        "summary": "Browse providers (filters: type, city, verified). Each provider includes rateXaf, rateUnit, catalogRateXaf.",
         "responses": {
           "200": {
             "description": "OK"
@@ -636,7 +636,7 @@
         "tags": [
           "services"
         ],
-        "summary": "Provider detail + reviews",
+        "summary": "Provider detail + reviews, including authoritative rateXaf",
         "parameters": [
           {
             "name": "id",
@@ -695,7 +695,7 @@
         "tags": [
           "bookings"
         ],
-        "summary": "Create booking (client)",
+        "summary": "Create booking (client). Price is computed on the server from the provider rate or catalog; client price is ignored.",
         "security": [
           {
             "bearerAuth": []
@@ -709,8 +709,7 @@
                 "type": "object",
                 "required": [
                   "serviceType",
-                  "date",
-                  "price"
+                  "date"
                 ],
                 "properties": {
                   "serviceType": {
@@ -726,8 +725,9 @@
                     "type": "string",
                     "format": "date"
                   },
-                  "price": {
-                    "type": "integer"
+                  "duration": {
+                    "type": "string",
+                    "description": "Hours as integer 1-24 (or 4h) or days as integer 1-30 (or 2d), depending on the rate unit. Defaults to 1."
                   },
                   "requirements": {
                     "type": "string"
@@ -739,7 +739,7 @@
         },
         "responses": {
           "201": {
-            "description": "Created, returns booking with ref"
+            "description": "Created, returns booking with server-authoritative price"
           }
         }
       }
@@ -863,12 +863,25 @@
         }
       }
     },
+    "/concierge/catalog": {
+      "get": {
+        "tags": [
+          "concierge"
+        ],
+        "summary": "Public concierge catalog with XAF prices and requiresQuote flags",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/concierge": {
       "post": {
         "tags": [
           "concierge"
         ],
-        "summary": "Create concierge request (client)",
+        "summary": "Create concierge request (client). Cost is set from the server catalog or left at 0 with quoteStatus pending_quote. Client cost is ignored.",
         "security": [
           {
             "bearerAuth": []
@@ -906,7 +919,7 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created, returns request with cost and quoteStatus"
           }
         }
       }
@@ -2341,6 +2354,61 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/admin/concierge/{id}/quote": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Set or change the official concierge quote (admin only)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Concierge Mongo id or public ref"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "cost"
+                ],
+                "properties": {
+                  "cost": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Positive integer XAF amount"
+                  },
+                  "quoteNotes": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Quoted. Sets cost and quoteStatus=quoted"
+          },
+          "403": {
+            "description": "Non-admin callers are rejected"
           }
         }
       }

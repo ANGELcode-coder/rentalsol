@@ -68,7 +68,7 @@ class _ConciergeScreenState extends State<ConciergeScreen> {
   final _city = TextEditingController();
   final _date = TextEditingController();
   final _time = TextEditingController();
-  final _cost = TextEditingController();
+  List<ConciergeCatalogItem> _catalog = [];
   List<ConciergeRequest> _mine = [];
   String? _feedback;
   bool _loadingMine = false;
@@ -76,7 +76,10 @@ class _ConciergeScreenState extends State<ConciergeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadMine());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadCatalog();
+      _loadMine();
+    });
   }
 
   @override
@@ -86,8 +89,22 @@ class _ConciergeScreenState extends State<ConciergeScreen> {
     _city.dispose();
     _date.dispose();
     _time.dispose();
-    _cost.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadCatalog() async {
+    try {
+      final api = context.read<ApiClient>();
+      final envelope = await api.get('/concierge/catalog');
+      if (!mounted) return;
+      setState(() {
+        _catalog = asList(api.dataOf(envelope)['catalog'])
+            .map((item) => ConciergeCatalogItem.fromJson(asMap(item)))
+            .toList();
+      });
+    } catch (_) {
+      // Catalog display is helpful but booking still uses the server price.
+    }
   }
 
   Future<void> _loadMine() async {
@@ -126,7 +143,6 @@ class _ConciergeScreenState extends State<ConciergeScreen> {
         'city': _city.text.trim(),
         'date': _date.text.trim(),
         'time': _time.text.trim(),
-        'cost': int.tryParse(_cost.text.trim()) ?? 0,
       });
       final request = ConciergeRequest.fromJson(asMap(api.dataOf(envelope)['request']));
       setState(() => _feedback = '${t('concierge.created')} ${request.ref}');
@@ -158,6 +174,23 @@ class _ConciergeScreenState extends State<ConciergeScreen> {
             onChanged: (value) => setState(() => _type = value ?? 'errand'),
           ),
           const SizedBox(height: 8),
+          Builder(
+            builder: (context) {
+              ConciergeCatalogItem? selected;
+              for (final item in _catalog) {
+                if (item.type == _type) selected = item;
+              }
+              if (selected == null) return const SizedBox.shrink();
+              if (selected.requiresQuote) {
+                return Text(t('concierge.awaitingQuote'), key: const Key('concierge-awaiting-quote'));
+              }
+              return Text(
+                '${t('concierge.catalogPrice')}: ${formatFcfa(selected.priceXaf, lang: locale.lang)}',
+                key: const Key('concierge-catalog-price'),
+              );
+            },
+          ),
+          const SizedBox(height: 8),
           TextField(controller: _details, maxLines: 3, decoration: InputDecoration(labelText: t('concierge.details'))),
           const SizedBox(height: 8),
           TextField(controller: _location, decoration: InputDecoration(labelText: t('concierge.location'))),
@@ -167,12 +200,6 @@ class _ConciergeScreenState extends State<ConciergeScreen> {
           TextField(controller: _date, decoration: InputDecoration(labelText: t('concierge.date'))),
           const SizedBox(height: 8),
           TextField(controller: _time, decoration: InputDecoration(labelText: t('concierge.time'))),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _cost,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(labelText: t('concierge.cost')),
-          ),
           const SizedBox(height: 12),
           FilledButton(onPressed: _submit, child: Text(t('concierge.submit'))),
           if (_feedback != null) ...[const SizedBox(height: 8), Text(_feedback!)],
@@ -183,8 +210,12 @@ class _ConciergeScreenState extends State<ConciergeScreen> {
             (request) => Card(
               child: ListTile(
                 title: Text('${request.ref} · ${t('concierge.types.${request.type}')}'),
-                subtitle: Text('${t('status.${request.status}')} · ${formatFcfa(request.cost, lang: locale.lang)}'),
-                trailing: request.paymentStatus == 'unpaid' && request.cost > 0
+                subtitle: Text(
+                  request.awaitingQuote
+                      ? '${t('status.${request.status}')} · ${t('concierge.awaitingQuote')}'
+                      : '${t('status.${request.status}')} · ${formatFcfa(request.cost, lang: locale.lang)}',
+                ),
+                trailing: request.paymentStatus == 'unpaid' && !request.awaitingQuote
                     ? TextButton(
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
@@ -197,7 +228,7 @@ class _ConciergeScreenState extends State<ConciergeScreen> {
                         ),
                         child: Text(t('pay.payNow')),
                       )
-                    : null,
+                    : (request.awaitingQuote ? Text(t('concierge.awaitingQuote')) : null),
               ),
             ),
           ),

@@ -158,14 +158,21 @@ function ClientDashboard() {
             <>
               <strong>{item.ref}</strong> <StatusBadge status={item.status} />
               <p>{item.details}</p>
-              {item.cost && item.paymentStatus !== 'paid' ? (
-                <Link
-                  className="btn small"
-                  to={`/checkout?amount=${item.cost}&conciergeRef=${encodeURIComponent(item.ref)}&description=${encodeURIComponent(item.type)}`}
-                >
-                  {t('dashboard.pay')}
-                </Link>
-              ) : null}
+              {Number(item.cost) <= 0 || item.quoteStatus === 'pending_quote' ? (
+                <p className="badge">{t('concierge.awaitingQuote')}</p>
+              ) : (
+                <>
+                  <p className="price">{formatFcfa(item.cost, lang)}</p>
+                  {item.paymentStatus !== 'paid' ? (
+                    <Link
+                      className="btn small"
+                      to={`/checkout?amount=${item.cost}&conciergeRef=${encodeURIComponent(item.ref)}&description=${encodeURIComponent(item.type)}`}
+                    >
+                      {t('dashboard.pay')}
+                    </Link>
+                  ) : null}
+                </>
+              )}
             </>
           )}
         />
@@ -808,6 +815,7 @@ function AdminDashboard() {
   const [providers, setProviders] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [requests, setRequests] = useState([]);
+  const [quoteDrafts, setQuoteDrafts] = useState({});
   const [kycQueue, setKycQueue] = useState([]);
   const [kycNote, setKycNote] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
@@ -1098,19 +1106,70 @@ function AdminDashboard() {
       {!loading && tab === 'concierge' ? (
         <ItemList
           items={requests}
-          render={(item) => (
-            <>
-              <strong>{item.ref}</strong> <StatusBadge status={item.status} />
-              <p>{item.details}</p>
-              <button
-                className="btn small"
-                type="button"
-                onClick={() => api.put(`/concierge/${item.ref}/status`, { status: 'under_review' }).then(load)}
-              >
-                {t('dashboard.updateStatus')}
-              </button>
-            </>
-          )}
+          render={(item) => {
+            const draft = quoteDrafts[item._id] || { cost: item.cost || '', quoteNotes: item.quoteNotes || '' };
+            return (
+              <>
+                <strong>{item.ref}</strong> <StatusBadge status={item.status} />
+                {Number(item.cost) <= 0 || item.quoteStatus === 'pending_quote' ? (
+                  <span className="badge">{t('concierge.awaitingQuote')}</span>
+                ) : (
+                  <p className="price">{formatFcfa(item.cost, lang)}</p>
+                )}
+                <p>{item.details}</p>
+                <form
+                  className="stack"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    await api.patch(`/admin/concierge/${item._id}/quote`, {
+                      cost: Number(draft.cost),
+                      quoteNotes: draft.quoteNotes
+                    });
+                    load();
+                  }}
+                >
+                  <label>
+                    {t('dashboard.setQuote')}
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={draft.cost}
+                      onChange={(e) =>
+                        setQuoteDrafts((current) => ({
+                          ...current,
+                          [item._id]: { ...draft, cost: e.target.value }
+                        }))
+                      }
+                      required
+                    />
+                  </label>
+                  <label>
+                    {t('dashboard.quoteNotes')}
+                    <input
+                      value={draft.quoteNotes}
+                      onChange={(e) =>
+                        setQuoteDrafts((current) => ({
+                          ...current,
+                          [item._id]: { ...draft, quoteNotes: e.target.value }
+                        }))
+                      }
+                    />
+                  </label>
+                  <button className="btn small" type="submit">
+                    {t('dashboard.setQuote')}
+                  </button>
+                </form>
+                <button
+                  className="btn small"
+                  type="button"
+                  onClick={() => api.put(`/concierge/${item.ref}/status`, { status: 'under_review' }).then(load)}
+                >
+                  {t('dashboard.updateStatus')}
+                </button>
+              </>
+            );
+          }}
         />
       ) : null}
     </>

@@ -31,6 +31,8 @@ function coversAmount(paid, expected) {
   return Number(paid) >= Number(expected);
 }
 
+const AWAITING_QUOTE_MESSAGE = 'This request is awaiting an admin price quote before payment';
+
 async function resolveLinkedPaymentAmount({ bookingRef, conciergeRef, amount, user }) {
   let canonicalAmount = amount === undefined || amount === null || amount === '' ? null : Number(amount);
 
@@ -40,12 +42,13 @@ async function resolveLinkedPaymentAmount({ bookingRef, conciergeRef, amount, us
     if (booking.customerId.toString() !== user.id && user.role !== 'admin') {
       throw errors.forbidden('Booking does not belong to you');
     }
-    if (Number(booking.price) > 0) {
-      if (canonicalAmount !== null && !amountsMatch(canonicalAmount, booking.price)) {
-        throw errors.badRequest('amount does not match the linked booking price');
-      }
-      canonicalAmount = Number(booking.price);
+    if (!(Number(booking.price) > 0)) {
+      throw errors.badRequest('This booking has no authoritative server price');
     }
+    if (canonicalAmount !== null && !amountsMatch(canonicalAmount, booking.price)) {
+      throw errors.badRequest('amount does not match the linked booking price');
+    }
+    canonicalAmount = Number(booking.price);
   }
 
   if (conciergeRef) {
@@ -54,12 +57,13 @@ async function resolveLinkedPaymentAmount({ bookingRef, conciergeRef, amount, us
     if (request.userId.toString() !== user.id && user.role !== 'admin') {
       throw errors.forbidden('Concierge request does not belong to you');
     }
-    if (Number(request.cost) > 0) {
-      if (canonicalAmount !== null && !amountsMatch(canonicalAmount, request.cost)) {
-        throw errors.badRequest('amount does not match the linked concierge cost');
-      }
-      canonicalAmount = Number(request.cost);
+    if (!(Number(request.cost) > 0) || request.quoteStatus === 'pending_quote') {
+      throw errors.badRequest(AWAITING_QUOTE_MESSAGE);
     }
+    if (canonicalAmount !== null && !amountsMatch(canonicalAmount, request.cost)) {
+      throw errors.badRequest('amount does not match the linked concierge cost');
+    }
+    canonicalAmount = Number(request.cost);
   }
 
   if (canonicalAmount === null || !Number.isFinite(canonicalAmount) || canonicalAmount <= 0) {
@@ -72,13 +76,21 @@ async function resolveLinkedPaymentAmount({ bookingRef, conciergeRef, amount, us
 async function assertPaymentCoversLinkedRecords(payment) {
   if (payment.bookingRef) {
     const booking = await ServiceBooking.findOne({ ref: payment.bookingRef });
-    if (booking && Number(booking.price) > 0 && !coversAmount(payment.amount, booking.price)) {
+    if (!booking) throw errors.notFound('Linked booking not found');
+    if (!(Number(booking.price) > 0)) {
+      throw errors.badRequest('This booking has no authoritative server price');
+    }
+    if (!coversAmount(payment.amount, booking.price)) {
       throw errors.badRequest('payment amount does not cover the linked booking price');
     }
   }
   if (payment.conciergeRef) {
     const request = await ConciergeRequest.findOne({ ref: payment.conciergeRef });
-    if (request && Number(request.cost) > 0 && !coversAmount(payment.amount, request.cost)) {
+    if (!request) throw errors.notFound('Linked concierge request not found');
+    if (!(Number(request.cost) > 0) || request.quoteStatus === 'pending_quote') {
+      throw errors.badRequest(AWAITING_QUOTE_MESSAGE);
+    }
+    if (!coversAmount(payment.amount, request.cost)) {
       throw errors.badRequest('payment amount does not cover the linked concierge cost');
     }
   }

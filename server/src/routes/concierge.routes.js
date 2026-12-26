@@ -4,6 +4,8 @@ import { requireAuth, requireRole, requireActiveAccount } from '../middleware/au
 
 const router = Router();
 
+router.get('/catalog', concierge.getConciergeCatalog);
+
 router.use(requireAuth);
 
 router.post('/', requireActiveAccount, requireRole('client'), concierge.createConcierge);
