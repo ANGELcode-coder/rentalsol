@@ -187,6 +187,9 @@ export const translations = {
       location: 'Location',
       requirements: 'Requirements',
       price: 'Price (FCFA)',
+      catalogPrice: 'Catalog price',
+      durationHours: 'Duration (hours)',
+      durationDays: 'Duration (days)',
       booked: 'Booking submitted. Reference:',
       experience: 'years experience',
       loginToBook: 'Log in as a client to book this service.'
@@ -200,6 +203,8 @@ export const translations = {
       date: 'Date',
       time: 'Time',
       cost: 'Estimated cost (FCFA)',
+      awaitingQuote: 'Awaiting admin quote',
+      catalogPrice: 'Catalog price',
       submit: 'Submit request',
       created: 'Request submitted. Reference:',
       track: 'Track a request',
@@ -270,6 +275,9 @@ export const translations = {
       verify: 'Verify',
       unverify: 'Remove verification',
       updateStatus: 'Update status',
+      setQuote: 'Set Quote (XAF)',
+      quoteNotes: 'Quote notes',
+      quoteSaved: 'Quote saved.',
       noAccess: 'This dashboard is not available for your role.',
       kyc: 'KYC review',
       kycApprove: 'Approve KYC',
@@ -308,7 +316,8 @@ export const translations = {
       provider: 'Provider',
       transaction: 'Transaction ID',
       loginHint: 'Log in to complete this payment.',
-      missingAmount: 'This checkout link is missing a valid amount.'
+      missingAmount: 'This checkout link is missing a valid amount.',
+      awaitingQuote: 'This request is awaiting an admin price quote before payment.'
     },
     whatsapp: {
       chat: 'Chat on WhatsApp',
@@ -566,6 +575,9 @@ export const translations = {
       location: 'Lieu',
       requirements: 'Besoins',
       price: 'Prix (FCFA)',
+      catalogPrice: 'Prix catalogue',
+      durationHours: 'Durée (heures)',
+      durationDays: 'Durée (jours)',
       booked: 'Réservation envoyée. Référence :',
       experience: "ans d'expérience",
       loginToBook: 'Connectez-vous en tant que client pour réserver.'
@@ -579,6 +591,8 @@ export const translations = {
       date: 'Date',
       time: 'Heure',
       cost: 'Coût estimé (FCFA)',
+      awaitingQuote: 'En attente de devis',
+      catalogPrice: 'Prix catalogue',
       submit: 'Envoyer la demande',
       created: 'Demande envoyée. Référence :',
       track: 'Suivre une demande',
@@ -649,6 +663,9 @@ export const translations = {
       verify: 'Vérifier',
       unverify: 'Retirer la vérification',
       updateStatus: 'Mettre à jour le statut',
+      setQuote: 'Définir le devis (XAF)',
+      quoteNotes: 'Notes de devis',
+      quoteSaved: 'Devis enregistré.',
       noAccess: "Ce tableau n'est pas disponible pour votre rôle.",
       kyc: 'Revue KYC',
       kycApprove: 'Approuver le KYC',
@@ -687,7 +704,8 @@ export const translations = {
       provider: 'Opérateur',
       transaction: 'ID de transaction',
       loginHint: 'Connectez-vous pour finaliser ce paiement.',
-      missingAmount: 'Ce lien de paiement n’a pas de montant valide.'
+      missingAmount: 'Ce lien de paiement n’a pas de montant valide.',
+      awaitingQuote: 'Cette demande attend un devis administrateur avant le paiement.'
     },
     whatsapp: {
       chat: 'Discuter sur WhatsApp',

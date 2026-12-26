@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PageHeader, StatusBadge } from '../components/Ui';
 import { useAuth } from '../context/AuthContext';
@@ -8,6 +8,10 @@ import WhatsAppButton from '../components/WhatsAppButton';
 import { formatFcfa } from '../utils/format';
 
 const TYPES = ['errand', 'delivery', 'airport', 'admin', 'travel', 'bill'];
+
+function isAwaitingQuote(request) {
+  return !request || Number(request.cost) <= 0 || request.quoteStatus === 'pending_quote';
+}
 
 export default function ConciergePage() {
   const { t, lang } = useLanguage();
@@ -19,14 +23,34 @@ export default function ConciergePage() {
     location: '',
     city: '',
     date: '',
-    time: '',
-    cost: ''
+    time: ''
   });
+  const [catalog, setCatalog] = useState([]);
   const [created, setCreated] = useState(null);
   const [error, setError] = useState('');
   const [ref, setRef] = useState('');
   const [tracked, setTracked] = useState(null);
   const [trackError, setTrackError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get('/concierge/catalog')
+      .then((res) => {
+        if (!cancelled) setCatalog(res.data.catalog || []);
+      })
+      .catch(() => {
+        if (!cancelled) setCatalog([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selectedCatalog = useMemo(
+    () => catalog.find((item) => item.type === form.type) || null,
+    [catalog, form.type]
+  );
 
   async function submit(event) {
     event.preventDefault();
@@ -36,10 +60,7 @@ export default function ConciergePage() {
     }
     setError('');
     try {
-      const res = await api.post('/concierge', {
-        ...form,
-        cost: form.cost === '' ? 0 : Number(form.cost)
-      });
+      const res = await api.post('/concierge', form);
       setCreated(res.data.request);
     } catch (err) {
       setError(apiErrorMessage(err, t('common.error')));
@@ -79,7 +100,13 @@ export default function ConciergePage() {
               ))}
             </select>
           </label>
-          {form.type === 'admin' ? <p className="notice">{t('concierge.fr53')}</p> : null}
+          {selectedCatalog?.requiresQuote ? (
+            <p className="badge">{t('concierge.awaitingQuote')}</p>
+          ) : selectedCatalog?.priceXaf ? (
+            <p className="price">
+              {t('concierge.catalogPrice')}: {formatFcfa(selectedCatalog.priceXaf, lang)}
+            </p>
+          ) : null}
           <textarea
             value={form.details}
             onChange={(e) => setForm({ ...form, details: e.target.value })}
@@ -94,14 +121,6 @@ export default function ConciergePage() {
           <input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder={t('common.city')} />
           <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
           <input type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} />
-          <input
-            type="number"
-            min="0"
-            step="1"
-            value={form.cost}
-            onChange={(e) => setForm({ ...form, cost: e.target.value })}
-            placeholder={t('concierge.cost')}
-          />
           <button className="btn" type="submit" disabled={!user || user.role !== 'client'}>
             {t('concierge.submit')}
           </button>
@@ -111,14 +130,16 @@ export default function ConciergePage() {
             <p>
               {t('concierge.created')} <strong>{created.ref}</strong>
             </p>
-            {created.cost ? (
+            {isAwaitingQuote(created) ? (
+              <p className="badge">{t('concierge.awaitingQuote')}</p>
+            ) : (
               <Link
                 className="btn gold"
                 to={`/checkout?amount=${created.cost}&conciergeRef=${encodeURIComponent(created.ref)}&description=${encodeURIComponent(created.type)}`}
               >
                 {t('pay.payNow')}
               </Link>
-            ) : null}
+            )}
             <WhatsAppButton kind="concierge" vars={{ ref: created.ref, type: created.type }} className="btn secondary" />
           </div>
         ) : (
@@ -142,7 +163,19 @@ export default function ConciergePage() {
             </p>
             <p>{t(`concierge.types.${tracked.type}`)}</p>
             <p>{tracked.details}</p>
-            {tracked.cost ? <p className="price">{formatFcfa(tracked.cost, lang)}</p> : null}
+            {isAwaitingQuote(tracked) ? (
+              <p className="badge">{t('concierge.awaitingQuote')}</p>
+            ) : (
+              <p className="price">{formatFcfa(tracked.cost, lang)}</p>
+            )}
+            {!isAwaitingQuote(tracked) && tracked.paymentStatus !== 'paid' ? (
+              <Link
+                className="btn gold"
+                to={`/checkout?amount=${tracked.cost}&conciergeRef=${encodeURIComponent(tracked.ref)}&description=${encodeURIComponent(tracked.type)}`}
+              >
+                {t('pay.payNow')}
+              </Link>
+            ) : null}
           </div>
         ) : null}
       </section>

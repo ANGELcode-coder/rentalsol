@@ -2,12 +2,16 @@ import { ServiceProvider } from '../models/index.js';
 import { errors } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/apiError.js';
 import { ok, created } from '../utils/response.js';
-import { SERVICE_CATEGORIES, PROVIDER_TYPES } from '../config/constants.js';
+import { PROVIDER_TYPES } from '../config/constants.js';
+import { presentProvider, publicConciergeCatalog, publicServiceCategories } from '../config/pricing.js';
 import { regexContains } from '../utils/escapeRegex.js';
 
 // GET /services/categories
-export const getCategories = asyncHandler(async (req, res) => {
-  return ok(res, { categories: SERVICE_CATEGORIES });
+export const getCategories = asyncHandler(async (_req, res) => {
+  return ok(res, {
+    categories: publicServiceCategories(),
+    conciergeCatalog: publicConciergeCatalog()
+  });
 });
 
 // GET /services/providers — public, filters
@@ -37,7 +41,7 @@ export const listProviders = asyncHandler(async (req, res) => {
 
   return ok(
     res,
-    { providers },
+    { providers: providers.map((provider) => presentProvider(provider)) },
     { page: Number(page), limit: Number(limit), total, pages: Math.ceil(total / limit) }
   );
 });
@@ -49,7 +53,7 @@ export const getProvider = asyncHandler(async (req, res) => {
     'name avatar phone verified verificationBadge'
   );
   if (!provider) throw errors.notFound('Provider not found');
-  return ok(res, { provider });
+  return ok(res, { provider: presentProvider(provider) });
 });
 
 // POST /services/providers — provider creates own profile

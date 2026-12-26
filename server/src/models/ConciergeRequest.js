@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { CONCIERGE_TYPES, REQUEST_STATUSES } from '../config/constants.js';
+import { QUOTE_STATUSES } from '../config/pricing.js';
 
 const conciergeSchema = new mongoose.Schema(
   {
@@ -22,6 +23,14 @@ const conciergeSchema = new mongoose.Schema(
       default: null
     },
     cost: { type: Number, min: 0, default: 0 },
+    quoteStatus: { type: String, enum: QUOTE_STATUSES, default: 'pending_quote', index: true },
+    quoteNotes: { type: String, trim: true, maxlength: 2000, default: '' },
+    quotedAt: { type: Date, default: null },
+    quotedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    },
     status: { type: String, enum: REQUEST_STATUSES, default: 'submitted' },
     paymentStatus: {
       type: String,

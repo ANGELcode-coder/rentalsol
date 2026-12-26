@@ -3,6 +3,7 @@ import * as users from '../controllers/user.controller.js';
 import * as mod from '../controllers/moderation.controller.js';
 import * as stats from '../controllers/stats.controller.js';
 import * as kyc from '../controllers/kyc.controller.js';
+import * as concierge from '../controllers/concierge.controller.js';
 import { requireAuth, requireRole, requireActiveAccount } from '../middleware/auth.js';
 
 const router = Router();
@@ -33,6 +34,7 @@ router.put('/providers/:id/verify', mod.setProviderVerified);
 
 // /api/v1/admin/concierge
 router.get('/concierge', mod.listAllConcierge);
+router.patch('/concierge/:id/quote', concierge.quoteConcierge);
 
 // /api/v1/admin/kyc
 router.get('/kyc', kyc.listKyc);

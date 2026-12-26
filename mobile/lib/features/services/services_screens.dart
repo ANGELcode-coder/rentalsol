@@ -145,8 +145,8 @@ class _ServicesScreenState extends State<ServicesScreen> {
                                   subtitle: Text(
                                     '${provider.type} · ${provider.serviceAreas.join(', ')} · ${t('common.verified')}: ${provider.verified}',
                                   ),
-                                  trailing: provider.hourly > 0
-                                      ? PriceText(formatFcfa(provider.hourly, lang: locale.lang))
+                                  trailing: provider.displayRate > 0
+                                      ? PriceText(formatFcfa(provider.displayRate, lang: locale.lang))
                                       : null,
                                   onTap: () => Navigator.of(context).push(
                                     MaterialPageRoute<void>(
@@ -182,7 +182,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
   final _location = TextEditingController();
   final _city = TextEditingController();
   final _requirements = TextEditingController();
-  final _price = TextEditingController();
+  final _duration = TextEditingController(text: '1');
   String? _feedback;
   Booking? _booking;
 
@@ -199,7 +199,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
     _location.dispose();
     _city.dispose();
     _requirements.dispose();
-    _price.dispose();
+    _duration.dispose();
     super.dispose();
   }
 
@@ -216,7 +216,6 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
       if (!mounted) return;
       setState(() {
         _provider = provider;
-        _price.text = '${provider.hourly > 0 ? provider.hourly : provider.daily}';
       });
     } catch (error) {
       if (!mounted) return;
@@ -224,6 +223,12 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  int _bookingDisplayPrice(ServiceProvider provider) {
+    final quantity = int.tryParse(_duration.text.trim()) ?? 1;
+    if (provider.rateUnit == 'job') return provider.displayRate;
+    return provider.displayRate * (quantity < 1 ? 1 : quantity);
   }
 
   Future<void> _book() async {
@@ -247,7 +252,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
         'date': _date.text.trim(),
         'time': _time.text.trim(),
         'requirements': _requirements.text.trim(),
-        'price': int.tryParse(_price.text.trim()) ?? 0,
+        'duration': _duration.text.trim().isEmpty ? '1' : _duration.text.trim(),
       });
       final booking = Booking.fromJson(asMap(api.dataOf(envelope)['booking']));
       setState(() {
@@ -276,6 +281,8 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
     if (provider == null) {
       return Scaffold(appBar: AppBar(), body: EmptyView(message: t('common.empty')));
     }
+
+    // Display-only total; the server remains authoritative at booking time.
     return Scaffold(
       appBar: AppBar(title: Text(provider.displayName)),
       body: ListView(
@@ -284,7 +291,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
           Text('${provider.type} · ${provider.serviceAreas.join(', ')}'),
           if (provider.bio.isNotEmpty) Text(provider.bio),
           Text('${provider.experienceYears} ${t('services.experience')}'),
-          if (provider.hourly > 0) PriceText(formatFcfa(provider.hourly, lang: locale.lang)),
+          if (provider.displayRate > 0) PriceText(formatFcfa(provider.displayRate, lang: locale.lang)),
           const SizedBox(height: 16),
           Text(t('services.bookTitle'), style: Theme.of(context).textTheme.titleMedium),
           TextField(controller: _date, decoration: InputDecoration(labelText: t('services.date'), hintText: 'YYYY-MM-DD')),
@@ -296,11 +303,22 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
           TextField(controller: _city, decoration: InputDecoration(labelText: t('common.city'))),
           const SizedBox(height: 8),
           TextField(controller: _requirements, decoration: InputDecoration(labelText: t('services.requirements'))),
+          if (provider.rateUnit != 'job') ...[
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('booking-duration'),
+              controller: _duration,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: provider.rateUnit == 'day' ? t('services.durationDays') : t('services.durationHours'),
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
           const SizedBox(height: 8),
-          TextField(
-            controller: _price,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(labelText: t('services.price')),
+          Text(
+            '${t('services.catalogPrice')}: ${formatFcfa(_bookingDisplayPrice(provider), lang: locale.lang)}',
+            key: const Key('booking-catalog-price'),
           ),
           const SizedBox(height: 12),
           FilledButton(onPressed: _book, child: Text(t('services.book'))),
@@ -308,16 +326,18 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
           if (_booking != null) ...[
             const SizedBox(height: 8),
             FilledButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => CheckoutScreen(
-                    amount: _booking!.price,
-                    bookingRef: _booking!.ref,
-                    description: _booking!.serviceType,
-                    defaultPhone: context.read<AuthController>().user?.phone ?? '',
-                  ),
-                ),
-              ),
+              onPressed: _booking!.price <= 0
+                  ? null
+                  : () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => CheckoutScreen(
+                            amount: _booking!.price,
+                            bookingRef: _booking!.ref,
+                            description: _booking!.serviceType,
+                            defaultPhone: context.read<AuthController>().user?.phone ?? '',
+                          ),
+                        ),
+                      ),
               child: Text(t('services.pay')),
             ),
           ],
@@ -391,7 +411,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                             subtitle: Text(
                               '${t('status.${booking.status}')} · ${t('status.${booking.paymentStatus}')} · ${formatFcfa(booking.price, lang: locale.lang)}',
                             ),
-                            trailing: booking.paymentStatus == 'unpaid'
+                            trailing: booking.paymentStatus == 'unpaid' && booking.price > 0
                                 ? TextButton(
                                     onPressed: () => Navigator.of(context).push(
                                       MaterialPageRoute<void>(
