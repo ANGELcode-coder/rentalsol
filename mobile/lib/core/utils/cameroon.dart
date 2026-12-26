@@ -1,6 +1,6 @@
 import 'package:url_launcher/url_launcher.dart';
 
-import '../constants.dart';
+import '../config/contact.dart';
 
 String digitsOnly(String? phone) {
   return (phone ?? '').replaceAll(RegExp(r'\D'), '');
@@ -69,7 +69,7 @@ String cameroonWhatsAppDigits(String? phone) {
   var digits = digitsOnly(phone);
   if (digits.startsWith('0')) digits = '237${digits.substring(1)}';
   if (digits.isNotEmpty && !digits.startsWith('237')) digits = '237$digits';
-  return digits.isEmpty ? kSupportWhatsApp : digits;
+  return digits.isEmpty ? ContactConfig.whatsappDigits : digits;
 }
 
 /// Builds a WhatsApp click-to-chat URL: `https://wa.me/237...`.
@@ -82,7 +82,7 @@ String whatsappLink(String? phone, {String? text}) {
 }
 
 String telLink(String? phone) {
-  final digits = digitsOnly(phone).isEmpty ? digitsOnly(kSupportPhone) : digitsOnly(phone);
+  final digits = digitsOnly(phone).isEmpty ? digitsOnly(ContactConfig.phoneE164) : digitsOnly(phone);
   final withCountry = digits.startsWith('237') ? digits : '237$digits';
   return 'tel:+$withCountry';
 }

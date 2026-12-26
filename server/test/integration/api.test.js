@@ -588,6 +588,47 @@ describe('API integration', () => {
     assert.equal(stored.kycStatus, 'approved');
   });
 
+  it('answers Support AI chat in English and French with Angel contact handoff', async () => {
+    delete process.env.SUPPORT_AI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.XAI_API_KEY;
+
+    const english = await request(app)
+      .post('/api/v1/support/chat')
+      .send({ message: 'How do MTN and Orange Money payments work?', language: 'en' });
+    assert.equal(english.status, 200);
+    assert.equal(english.body.success, true);
+    assert.match(english.body.data.reply, /MTN/i);
+    assert.match(english.body.data.reply, /Orange/i);
+    assert.match(english.body.data.reply, /\+237 681 286 500/);
+    assert.match(english.body.data.reply, /ngohangelzee@gmail.com/);
+    assert.equal(english.body.data.contact.whatsapp, 'https://wa.me/237681286500');
+    assert.equal(english.body.data.source, 'knowledge_base');
+    assert.equal(JSON.stringify(english.body).includes('sk-'), false);
+
+    const french = await request(app)
+      .post('/api/v1/support/chat')
+      .send({ message: 'Comment fonctionne la vérification KYC ?', language: 'fr' });
+    assert.equal(french.status, 200);
+    assert.match(french.body.data.reply, /KYC/);
+    assert.match(french.body.data.reply, /WhatsApp/);
+    assert.match(french.body.data.reply, /ngohangelzee@gmail.com/);
+    assert.equal(french.body.data.language, 'fr');
+  });
+
+  it('rejects empty or overly long Support AI messages with 400', async () => {
+    const empty = await request(app).post('/api/v1/support/chat').send({ message: '   ' });
+    assert.equal(empty.status, 400);
+
+    const missing = await request(app).post('/api/v1/support/chat').send({});
+    assert.equal(missing.status, 400);
+
+    const tooLong = await request(app)
+      .post('/api/v1/support/chat')
+      .send({ message: 'a'.repeat(1001) });
+    assert.equal(tooLong.status, 400);
+  });
+
   it('exposes GET /concierge/:ref in the live router', async () => {
     const client = await createUser({ email: 'concierge@smooth.cm' });
     const created = await request(app)

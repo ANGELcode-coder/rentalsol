@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ListingCard, ProviderCard } from '../components/Cards';
+import ContactCta from '../components/ContactCta';
 import { EmptyState, ErrorState, LoadingState } from '../components/Ui';
 import { useLanguage } from '../i18n/LanguageContext';
 import api, { apiErrorMessage } from '../services/api';
@@ -144,6 +145,10 @@ export default function HomePage() {
           </section>
         </>
       ) : null}
+
+      <section className="section">
+        <ContactCta />
+      </section>
 
       <section className="section">
         <h2>{t('home.valueTitle')}</h2>

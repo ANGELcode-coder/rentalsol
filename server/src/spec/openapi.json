@@ -60,6 +60,10 @@
       "description": "Support tickets"
     },
     {
+      "name": "support",
+      "description": "Bilingual Support AI chat"
+    },
+    {
       "name": "uploads",
       "description": "File uploads"
     },
@@ -1667,6 +1671,76 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/support/chat": {
+      "post": {
+        "tags": [
+          "support"
+        ],
+        "summary": "Ask the bilingual SMOOTH Support AI",
+        "description": "Public, rate-limited chat. Uses an OpenAI-compatible model when SUPPORT_AI_API_KEY, OPENAI_API_KEY, or XAI_API_KEY is set; otherwise answers from the built-in EN/FR knowledge base. Complex support and project questions are handed off to Angel on WhatsApp +237 681 286 500 or ngohangelzee@gmail.com.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "message"
+                ],
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "fr"
+                    ]
+                  },
+                  "history": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "role",
+                        "content"
+                      ],
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "user",
+                            "assistant"
+                          ]
+                        },
+                        "content": {
+                          "type": "string",
+                          "maxLength": 1000
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grounded support answer with Angel contact handoff"
+          },
+          "400": {
+            "description": "Empty, invalid, or overly long message"
+          },
+          "429": {
+            "description": "Rate limited"
           }
         }
       }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import ContactCta from '../components/ContactCta';
 import { EmptyState, ErrorState, LoadingState, PageHeader, StatusBadge } from '../components/Ui';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -212,6 +213,7 @@ function ClientDashboard() {
       ) : null}
       {!loading && !error && tab === 'tickets' ? (
         <div className="stack">
+          <ContactCta compact />
           <form className="card card-body stack" onSubmit={createTicket}>
             <h3>{t('dashboard.newTicket')}</h3>
             <input

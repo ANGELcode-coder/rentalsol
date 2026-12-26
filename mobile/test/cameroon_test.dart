@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smooth_mobile/core/config/contact.dart';
+import 'package:smooth_mobile/core/constants.dart';
 import 'package:smooth_mobile/core/utils/cameroon.dart';
 
 void main() {
@@ -47,6 +49,18 @@ void main() {
         whatsappLink('+237 690 000 001', text: 'Hello SMOOTH'),
         'https://wa.me/237690000001?text=Hello%20SMOOTH',
       );
+    });
+
+    test('defaults empty support links to Angel WhatsApp', () {
+      expect(kSupportPhone, ContactConfig.phoneDisplay);
+      expect(kSupportWhatsApp, ContactConfig.whatsappDigits);
+      expect(kSupportEmail, ContactConfig.email);
+      expect(whatsappLink(null), 'https://wa.me/237681286500');
+      expect(
+        ContactConfig.supportWhatsAppHref('en'),
+        contains('https://wa.me/237681286500?text='),
+      );
+      expect(ContactConfig.supportWhatsAppHref('fr'), contains('Bonjour'));
     });
   });
 }

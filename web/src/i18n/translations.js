@@ -22,8 +22,37 @@ export const translations = {
       support: 'Cameroon support',
       whatsapp: 'WhatsApp',
       phone: 'Call us',
+      email: 'Email',
       rights: 'SMOOTH. Living, services, and jobs across Cameroon.',
-      cities: 'Douala, Yaoundé, Bamenda, Buea, Limbe, Bafoussam, Kribi'
+      cities: 'Douala, Yaoundé, Bamenda, Buea, Limbe, Bafoussam, Kribi',
+      ctaTitle: 'Contact me for more support or projects on WhatsApp',
+      ctaBody: 'Angel answers SMOOTH support and custom project requests on WhatsApp or email.',
+      ctaWhatsapp: 'WhatsApp +237 681 286 500'
+    },
+    contact: {
+      title: 'Need more support or a custom project?',
+      body: 'Message Angel on WhatsApp for SMOOTH help or new software projects.',
+      whatsapp: 'Contact me for more support or projects on WhatsApp',
+      call: 'Call +237 681 286 500',
+      email: 'Email ngohangelzee@gmail.com'
+    },
+    supportAi: {
+      title: 'SMOOTH Support AI',
+      open: 'Open support chat',
+      close: 'Close support chat',
+      greeting: 'Hi, I can help with homes, services, payments, KYC, and jobs. Ask in English or French.',
+      placeholder: 'Ask a SMOOTH question…',
+      send: 'Send',
+      typing: 'Support AI is typing…',
+      fallback: 'I could not reach the assistant. You can still WhatsApp Angel at +237 681 286 500 or email ngohangelzee@gmail.com.',
+      whatsapp: 'WhatsApp +237 681 286 500 (Support & Projects)',
+      email: 'ngohangelzee@gmail.com',
+      chips: {
+        payments: 'How do MTN/Orange payments work?',
+        booking: 'How do I book a service?',
+        kyc: 'KYC verification',
+        contact: 'Contact Angel for projects / support'
+      }
     },
     hero: {
       kicker: 'Cameroon living platform',
@@ -285,7 +314,8 @@ export const translations = {
       chat: 'Chat on WhatsApp',
       enquiry: 'Ask on WhatsApp',
       booking: 'WhatsApp about this booking',
-      concierge: 'WhatsApp concierge support'
+      concierge: 'WhatsApp concierge support',
+      projects: 'WhatsApp Angel for support or projects'
     },
     listingForm: {
       title: 'Title',
@@ -371,8 +401,37 @@ export const translations = {
       support: 'Assistance Cameroun',
       whatsapp: 'WhatsApp',
       phone: 'Nous appeler',
+      email: 'E-mail',
       rights: 'SMOOTH. Logement, services et emplois au Cameroun.',
-      cities: 'Douala, Yaoundé, Bamenda, Buea, Limbe, Bafoussam, Kribi'
+      cities: 'Douala, Yaoundé, Bamenda, Buea, Limbe, Bafoussam, Kribi',
+      ctaTitle: 'Contactez-moi pour plus de support ou des projets sur WhatsApp',
+      ctaBody: 'Angel répond au support SMOOTH et aux demandes de projets sur WhatsApp ou par e-mail.',
+      ctaWhatsapp: 'WhatsApp +237 681 286 500'
+    },
+    contact: {
+      title: 'Besoin de plus de support ou d’un projet sur mesure ?',
+      body: 'Écrivez à Angel sur WhatsApp pour l’aide SMOOTH ou un nouveau projet logiciel.',
+      whatsapp: 'Contactez-moi pour plus de support ou des projets sur WhatsApp',
+      call: 'Appeler +237 681 286 500',
+      email: 'E-mail ngohangelzee@gmail.com'
+    },
+    supportAi: {
+      title: 'Assistant SMOOTH',
+      open: 'Ouvrir le chat support',
+      close: 'Fermer le chat support',
+      greeting: 'Bonjour, je peux vous aider pour le logement, les services, les paiements, le KYC et les emplois. Posez votre question en français ou en anglais.',
+      placeholder: 'Posez une question SMOOTH…',
+      send: 'Envoyer',
+      typing: 'L’assistant écrit…',
+      fallback: 'Impossible de joindre l’assistant. Vous pouvez toujours écrire à Angel sur WhatsApp au +237 681 286 500 ou par e-mail à ngohangelzee@gmail.com.',
+      whatsapp: 'WhatsApp +237 681 286 500 (Support et projets)',
+      email: 'ngohangelzee@gmail.com',
+      chips: {
+        payments: 'Comment marchent les paiements MTN/Orange ?',
+        booking: 'Comment réserver un service ?',
+        kyc: 'Vérification KYC',
+        contact: 'Contacter Angel pour un projet / support'
+      }
     },
     hero: {
       kicker: 'Plateforme de vie au Cameroun',
@@ -634,7 +693,8 @@ export const translations = {
       chat: 'Discuter sur WhatsApp',
       enquiry: 'Demander sur WhatsApp',
       booking: 'WhatsApp pour cette réservation',
-      concierge: 'Support conciergerie WhatsApp'
+      concierge: 'Support conciergerie WhatsApp',
+      projects: 'WhatsApp Angel pour support ou projets'
     },
     listingForm: {
       title: 'Titre',
