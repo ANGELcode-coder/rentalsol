@@ -1,3 +1,10 @@
+import {
+  CONTACT_EMAIL,
+  CONTACT_PHONE_DISPLAY,
+  CONTACT_PHONE_E164,
+  CONTACT_WHATSAPP_DIGITS
+} from '../config/contact';
+
 export const CITIES = ['Douala', 'Yaoundé', 'Bamenda', 'Buea', 'Limbe', 'Bafoussam', 'Kribi'];
 
 export const LISTING_TYPES = [
@@ -34,8 +41,10 @@ export const JOB_CATEGORIES = [
 
 export const JOB_TYPES = ['full_time', 'part_time', 'contract', 'temporary', 'internship', 'remote'];
 
-export const SUPPORT_PHONE = '+237600000001';
-export const SUPPORT_WHATSAPP = '237600000001';
+export const SUPPORT_PHONE = CONTACT_PHONE_DISPLAY;
+export const SUPPORT_PHONE_E164 = CONTACT_PHONE_E164;
+export const SUPPORT_WHATSAPP = CONTACT_WHATSAPP_DIGITS;
+export const SUPPORT_EMAIL = CONTACT_EMAIL;
 
 export function formatFcfa(amount, lang = 'en') {
   const value = Math.round(Number(amount) || 0);
@@ -59,8 +68,12 @@ export function waLink(phone, text) {
 }
 
 export function telLink(phone) {
-  const digits = digitsOnly(phone) || digitsOnly(SUPPORT_PHONE);
+  const digits = digitsOnly(phone) || digitsOnly(SUPPORT_PHONE_E164);
   return `tel:+${digits.startsWith('237') ? digits : `237${digits}`}`;
+}
+
+export function mailtoLink(email = SUPPORT_EMAIL) {
+  return `mailto:${email || SUPPORT_EMAIL}`;
 }
 
 export function labelize(value) {

@@ -17,6 +17,7 @@ import paymentRoutes from './routes/payment.routes.js';
 import reviewRoutes from './routes/review.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import ticketRoutes from './routes/ticket.routes.js';
+import supportRoutes from './routes/support.routes.js';
 import uploadRoutes from './routes/upload.routes.js';
 import { PUBLIC_UPLOADS_DIR } from './controllers/upload.controller.js';
 import openapiSpec from './spec/openapi.json' with { type: 'json' };
@@ -86,6 +87,7 @@ app.use('/api/v1/payments', paymentRoutes);
 app.use('/api/v1/reviews', reviewRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/tickets', ticketRoutes);
+app.use('/api/v1/support', supportRoutes);
 
 // Public listing/avatar images only. KYC, CVs, and PDFs are never served here.
 app.use('/uploads/public', express.static(PUBLIC_UPLOADS_DIR));

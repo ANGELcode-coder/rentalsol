@@ -22,8 +22,37 @@ export const translations = {
       support: 'Cameroon support',
       whatsapp: 'WhatsApp',
       phone: 'Call us',
+      email: 'Email',
       rights: 'SMOOTH. Living, services, and jobs across Cameroon.',
-      cities: 'Douala, Yaoundé, Bamenda, Buea, Limbe, Bafoussam, Kribi'
+      cities: 'Douala, Yaoundé, Bamenda, Buea, Limbe, Bafoussam, Kribi',
+      ctaTitle: 'Contact me for more support or projects on WhatsApp',
+      ctaBody: 'Angel answers SMOOTH support and custom project requests on WhatsApp or email.',
+      ctaWhatsapp: 'WhatsApp +237 681 286 500'
+    },
+    contact: {
+      title: 'Need more support or a custom project?',
+      body: 'Message Angel on WhatsApp for SMOOTH help or new software projects.',
+      whatsapp: 'Contact me for more support or projects on WhatsApp',
+      call: 'Call +237 681 286 500',
+      email: 'Email ngohangelzee@gmail.com'
+    },
+    supportAi: {
+      title: 'SMOOTH Support AI',
+      open: 'Open support chat',
+      close: 'Close support chat',
+      greeting: 'Hi, I can help with homes, services, payments, KYC, and jobs. Ask in English or French.',
+      placeholder: 'Ask a SMOOTH question…',
+      send: 'Send',
+      typing: 'Support AI is typing…',
+      fallback: 'I could not reach the assistant. You can still WhatsApp Angel at +237 681 286 500 or email ngohangelzee@gmail.com.',
+      whatsapp: 'WhatsApp +237 681 286 500 (Support & Projects)',
+      email: 'ngohangelzee@gmail.com',
+      chips: {
+        payments: 'How do MTN/Orange payments work?',
+        booking: 'How do I book a service?',
+        kyc: 'KYC verification',
+        contact: 'Contact Angel for projects / support'
+      }
     },
     hero: {
       kicker: 'Cameroon living platform',
@@ -158,6 +187,9 @@ export const translations = {
       location: 'Location',
       requirements: 'Requirements',
       price: 'Price (FCFA)',
+      catalogPrice: 'Catalog price',
+      durationHours: 'Duration (hours)',
+      durationDays: 'Duration (days)',
       booked: 'Booking submitted. Reference:',
       experience: 'years experience',
       loginToBook: 'Log in as a client to book this service.'
@@ -171,6 +203,8 @@ export const translations = {
       date: 'Date',
       time: 'Time',
       cost: 'Estimated cost (FCFA)',
+      awaitingQuote: 'Awaiting admin quote',
+      catalogPrice: 'Catalog price',
       submit: 'Submit request',
       created: 'Request submitted. Reference:',
       track: 'Track a request',
@@ -241,6 +275,9 @@ export const translations = {
       verify: 'Verify',
       unverify: 'Remove verification',
       updateStatus: 'Update status',
+      setQuote: 'Set Quote (XAF)',
+      quoteNotes: 'Quote notes',
+      quoteSaved: 'Quote saved.',
       noAccess: 'This dashboard is not available for your role.',
       kyc: 'KYC review',
       kycApprove: 'Approve KYC',
@@ -279,13 +316,15 @@ export const translations = {
       provider: 'Provider',
       transaction: 'Transaction ID',
       loginHint: 'Log in to complete this payment.',
-      missingAmount: 'This checkout link is missing a valid amount.'
+      missingAmount: 'This checkout link is missing a valid amount.',
+      awaitingQuote: 'This request is awaiting an admin price quote before payment.'
     },
     whatsapp: {
       chat: 'Chat on WhatsApp',
       enquiry: 'Ask on WhatsApp',
       booking: 'WhatsApp about this booking',
-      concierge: 'WhatsApp concierge support'
+      concierge: 'WhatsApp concierge support',
+      projects: 'WhatsApp Angel for support or projects'
     },
     listingForm: {
       title: 'Title',
@@ -371,8 +410,37 @@ export const translations = {
       support: 'Assistance Cameroun',
       whatsapp: 'WhatsApp',
       phone: 'Nous appeler',
+      email: 'E-mail',
       rights: 'SMOOTH. Logement, services et emplois au Cameroun.',
-      cities: 'Douala, Yaoundé, Bamenda, Buea, Limbe, Bafoussam, Kribi'
+      cities: 'Douala, Yaoundé, Bamenda, Buea, Limbe, Bafoussam, Kribi',
+      ctaTitle: 'Contactez-moi pour plus de support ou des projets sur WhatsApp',
+      ctaBody: 'Angel répond au support SMOOTH et aux demandes de projets sur WhatsApp ou par e-mail.',
+      ctaWhatsapp: 'WhatsApp +237 681 286 500'
+    },
+    contact: {
+      title: 'Besoin de plus de support ou d’un projet sur mesure ?',
+      body: 'Écrivez à Angel sur WhatsApp pour l’aide SMOOTH ou un nouveau projet logiciel.',
+      whatsapp: 'Contactez-moi pour plus de support ou des projets sur WhatsApp',
+      call: 'Appeler +237 681 286 500',
+      email: 'E-mail ngohangelzee@gmail.com'
+    },
+    supportAi: {
+      title: 'Assistant SMOOTH',
+      open: 'Ouvrir le chat support',
+      close: 'Fermer le chat support',
+      greeting: 'Bonjour, je peux vous aider pour le logement, les services, les paiements, le KYC et les emplois. Posez votre question en français ou en anglais.',
+      placeholder: 'Posez une question SMOOTH…',
+      send: 'Envoyer',
+      typing: 'L’assistant écrit…',
+      fallback: 'Impossible de joindre l’assistant. Vous pouvez toujours écrire à Angel sur WhatsApp au +237 681 286 500 ou par e-mail à ngohangelzee@gmail.com.',
+      whatsapp: 'WhatsApp +237 681 286 500 (Support et projets)',
+      email: 'ngohangelzee@gmail.com',
+      chips: {
+        payments: 'Comment marchent les paiements MTN/Orange ?',
+        booking: 'Comment réserver un service ?',
+        kyc: 'Vérification KYC',
+        contact: 'Contacter Angel pour un projet / support'
+      }
     },
     hero: {
       kicker: 'Plateforme de vie au Cameroun',
@@ -507,6 +575,9 @@ export const translations = {
       location: 'Lieu',
       requirements: 'Besoins',
       price: 'Prix (FCFA)',
+      catalogPrice: 'Prix catalogue',
+      durationHours: 'Durée (heures)',
+      durationDays: 'Durée (jours)',
       booked: 'Réservation envoyée. Référence :',
       experience: "ans d'expérience",
       loginToBook: 'Connectez-vous en tant que client pour réserver.'
@@ -520,6 +591,8 @@ export const translations = {
       date: 'Date',
       time: 'Heure',
       cost: 'Coût estimé (FCFA)',
+      awaitingQuote: 'En attente de devis',
+      catalogPrice: 'Prix catalogue',
       submit: 'Envoyer la demande',
       created: 'Demande envoyée. Référence :',
       track: 'Suivre une demande',
@@ -590,6 +663,9 @@ export const translations = {
       verify: 'Vérifier',
       unverify: 'Retirer la vérification',
       updateStatus: 'Mettre à jour le statut',
+      setQuote: 'Définir le devis (XAF)',
+      quoteNotes: 'Notes de devis',
+      quoteSaved: 'Devis enregistré.',
       noAccess: "Ce tableau n'est pas disponible pour votre rôle.",
       kyc: 'Revue KYC',
       kycApprove: 'Approuver le KYC',
@@ -628,13 +704,15 @@ export const translations = {
       provider: 'Opérateur',
       transaction: 'ID de transaction',
       loginHint: 'Connectez-vous pour finaliser ce paiement.',
-      missingAmount: 'Ce lien de paiement n’a pas de montant valide.'
+      missingAmount: 'Ce lien de paiement n’a pas de montant valide.',
+      awaitingQuote: 'Cette demande attend un devis administrateur avant le paiement.'
     },
     whatsapp: {
       chat: 'Discuter sur WhatsApp',
       enquiry: 'Demander sur WhatsApp',
       booking: 'WhatsApp pour cette réservation',
-      concierge: 'Support conciergerie WhatsApp'
+      concierge: 'Support conciergerie WhatsApp',
+      projects: 'WhatsApp Angel pour support ou projets'
     },
     listingForm: {
       title: 'Titre',

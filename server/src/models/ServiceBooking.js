@@ -29,7 +29,7 @@ const bookingSchema = new mongoose.Schema(
     duration: { type: String, default: '' },
     frequency: { type: String, default: '' }, // e.g. once / daily / weekly / monthly
     requirements: { type: String, trim: true, maxlength: 3000, default: '' },
-    price: { type: Number, required: true, min: 0 },
+    price: { type: Number, required: true, min: 1 },
     status: { type: String, enum: REQUEST_STATUSES, default: 'submitted' },
     paymentStatus: {
       type: String,

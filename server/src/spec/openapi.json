@@ -60,6 +60,10 @@
       "description": "Support tickets"
     },
     {
+      "name": "support",
+      "description": "Bilingual Support AI chat"
+    },
+    {
       "name": "uploads",
       "description": "File uploads"
     },
@@ -561,10 +565,10 @@
         "tags": [
           "services"
         ],
-        "summary": "Service categories (bilingual EN/FR)",
+        "summary": "Service categories with authoritative XAF catalog prices (bilingual EN/FR)",
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK. categories[] include priceXaf, hourlyXaf, dailyXaf, unit, currency. conciergeCatalog[] lists standard prices and requiresQuote flags."
           }
         }
       }
@@ -574,7 +578,7 @@
         "tags": [
           "services"
         ],
-        "summary": "Browse providers (filters: type, city, verified)",
+        "summary": "Browse providers (filters: type, city, verified). Each provider includes rateXaf, rateUnit, catalogRateXaf.",
         "responses": {
           "200": {
             "description": "OK"
@@ -636,7 +640,7 @@
         "tags": [
           "services"
         ],
-        "summary": "Provider detail + reviews",
+        "summary": "Provider detail + reviews, including authoritative rateXaf",
         "parameters": [
           {
             "name": "id",
@@ -695,7 +699,7 @@
         "tags": [
           "bookings"
         ],
-        "summary": "Create booking (client)",
+        "summary": "Create booking (client). Price is computed on the server from the provider rate or catalog; client price is ignored.",
         "security": [
           {
             "bearerAuth": []
@@ -709,8 +713,7 @@
                 "type": "object",
                 "required": [
                   "serviceType",
-                  "date",
-                  "price"
+                  "date"
                 ],
                 "properties": {
                   "serviceType": {
@@ -726,8 +729,9 @@
                     "type": "string",
                     "format": "date"
                   },
-                  "price": {
-                    "type": "integer"
+                  "duration": {
+                    "type": "string",
+                    "description": "Hours as integer 1-24 (or 4h) or days as integer 1-30 (or 2d), depending on the rate unit. Defaults to 1."
                   },
                   "requirements": {
                     "type": "string"
@@ -739,7 +743,7 @@
         },
         "responses": {
           "201": {
-            "description": "Created, returns booking with ref"
+            "description": "Created, returns booking with server-authoritative price"
           }
         }
       }
@@ -863,12 +867,25 @@
         }
       }
     },
+    "/concierge/catalog": {
+      "get": {
+        "tags": [
+          "concierge"
+        ],
+        "summary": "Public concierge catalog with XAF prices and requiresQuote flags",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/concierge": {
       "post": {
         "tags": [
           "concierge"
         ],
-        "summary": "Create concierge request (client)",
+        "summary": "Create concierge request (client). Cost is set from the server catalog or left at 0 with quoteStatus pending_quote. Client cost is ignored.",
         "security": [
           {
             "bearerAuth": []
@@ -906,7 +923,7 @@
         },
         "responses": {
           "201": {
-            "description": "Created"
+            "description": "Created, returns request with cost and quoteStatus"
           }
         }
       }
@@ -1671,6 +1688,76 @@
         }
       }
     },
+    "/support/chat": {
+      "post": {
+        "tags": [
+          "support"
+        ],
+        "summary": "Ask the bilingual SMOOTH Support AI",
+        "description": "Public, rate-limited chat. Uses an OpenAI-compatible model when SUPPORT_AI_API_KEY, OPENAI_API_KEY, or XAI_API_KEY is set; otherwise answers from the built-in EN/FR knowledge base. Complex support and project questions are handed off to Angel on WhatsApp +237 681 286 500 or ngohangelzee@gmail.com.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "message"
+                ],
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "language": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "fr"
+                    ]
+                  },
+                  "history": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "role",
+                        "content"
+                      ],
+                      "properties": {
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "user",
+                            "assistant"
+                          ]
+                        },
+                        "content": {
+                          "type": "string",
+                          "maxLength": 1000
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grounded support answer with Angel contact handoff"
+          },
+          "400": {
+            "description": "Empty, invalid, or overly long message"
+          },
+          "429": {
+            "description": "Rate limited"
+          }
+        }
+      }
+    },
     "/tickets": {
       "post": {
         "tags": [
@@ -2341,6 +2428,64 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/admin/concierge/{id}/quote": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Set or change the official concierge quote (admin only)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Concierge Mongo id or public ref"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "cost"
+                ],
+                "properties": {
+                  "cost": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Positive integer XAF amount"
+                  },
+                  "quoteNotes": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Quoted. Sets cost and quoteStatus=quoted"
+          },
+          "403": {
+            "description": "Non-admin callers are rejected"
+          },
+          "409": {
+            "description": "Request is cancelled, rejected, or completed, already paid, or has a pending payment"
           }
         }
       }

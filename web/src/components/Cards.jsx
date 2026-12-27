@@ -48,7 +48,9 @@ export function ProviderCard({ provider }) {
         <p className="meta">
           {t('common.rating')}: {provider.rating || 0} · {provider.experienceYears || 0} {t('services.experience')}
         </p>
-        {provider.pricing?.hourly ? <p className="price">{formatFcfa(provider.pricing.hourly, lang)}</p> : null}
+        {provider.rateXaf || provider.pricing?.hourly ? (
+          <p className="price">{formatFcfa(provider.rateXaf || provider.pricing.hourly, lang)}</p>
+        ) : null}
       </div>
     </article>
   );

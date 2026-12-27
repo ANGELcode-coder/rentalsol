@@ -3,9 +3,12 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
 import api from '../services/api';
-import { SUPPORT_PHONE, SUPPORT_WHATSAPP, telLink, waLink } from '../utils/format';
+import { supportWhatsAppHref } from '../config/contact';
+import { SUPPORT_EMAIL, SUPPORT_PHONE, SUPPORT_WHATSAPP, mailtoLink, telLink } from '../utils/format';
 import { whatsappHref } from '../utils/whatsapp';
+import ContactCta from './ContactCta';
 import PendingBanner from './PendingBanner';
+import SupportAiWidget from './SupportAiWidget';
 
 export default function Layout() {
   const { t, lang, setLang } = useLanguage();
@@ -112,7 +115,7 @@ export default function Layout() {
         <div>
           <strong>{t('footer.support')}</strong>
           <p>
-            <a href={waLink(SUPPORT_WHATSAPP)} target="_blank" rel="noreferrer">
+            <a href={supportWhatsAppHref(lang)} target="_blank" rel="noreferrer">
               {t('footer.whatsapp')} {SUPPORT_PHONE}
             </a>
           </p>
@@ -121,12 +124,19 @@ export default function Layout() {
               {t('footer.phone')} {SUPPORT_PHONE}
             </a>
           </p>
+          <p>
+            <a href={mailtoLink(SUPPORT_EMAIL)}>
+              {t('footer.email')} {SUPPORT_EMAIL}
+            </a>
+          </p>
         </div>
+        <ContactCta compact />
         <p className="fineprint">{t('footer.rights')}</p>
       </footer>
       <a className="wa-fab" href={whatsappHref(SUPPORT_WHATSAPP, lang, 'support')} target="_blank" rel="noreferrer">
         WhatsApp
       </a>
+      <SupportAiWidget />
     </div>
   );
 }

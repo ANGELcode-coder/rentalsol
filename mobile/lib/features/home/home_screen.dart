@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/config/contact.dart';
 import '../../core/constants.dart';
 import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
@@ -154,6 +155,40 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 20),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t('contact.title'), style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 6),
+                    Text(t('contact.body')),
+                    const SizedBox(height: 8),
+                    Text('${ContactConfig.phoneDisplay} · ${ContactConfig.email}'),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton(
+                          onPressed: () => openWhatsApp(
+                            ContactConfig.whatsappDigits,
+                            text: ContactConfig.whatsappPrefill(locale.lang),
+                          ),
+                          child: Text(t('contact.whatsapp')),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => openPhoneCall(ContactConfig.phoneE164),
+                          child: Text(t('contact.call')),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 20),
             if (_loading) LoadingView(label: t('common.loading')),

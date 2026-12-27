@@ -134,12 +134,12 @@ async function seed() {
       ref: 'CON-SEED-001', userId: client._id, type: 'airport',
       details: 'Pickup at Douala International Airport, flight AF123 at 14:35.',
       location: 'DLA Airport', city: 'Douala', date: new Date('2026-09-25'), time: '14:00',
-      cost: 15000, status: 'submitted'
+      cost: 15000, quoteStatus: 'quoted', status: 'submitted'
     },
     {
       ref: 'CON-SEED-002', userId: client2._id, type: 'bill',
       details: 'Pay my ENEO electricity bill, customer ID 993445.',
-      city: 'Yaoundé', cost: 25000, status: 'under_review'
+      city: 'Yaoundé', cost: 25000, quoteStatus: 'quoted', status: 'under_review'
     }
   ]);
 

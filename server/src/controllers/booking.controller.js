@@ -4,6 +4,7 @@ import { asyncHandler } from '../utils/apiError.js';
 import { ok, created } from '../utils/response.js';
 import { generateRef } from '../utils/generateRef.js';
 import { REQUEST_STATUSES } from '../config/constants.js';
+import { computeBookingPrice, normalizeServiceType } from '../config/pricing.js';
 import { notifyUser } from '../utils/notify.js';
 
 async function providerUserId(providerId) {
@@ -20,21 +21,29 @@ const ADMIN_TRANSITIONS = ['under_review', 'assigned', 'confirmed', 'in_progress
 export const createBooking = asyncHandler(async (req, res) => {
   const {
     serviceType, providerId, listingId, location, city, date, time,
-    duration, frequency, requirements, price
+    duration, frequency, requirements
   } = req.body;
 
   if (!serviceType || !date) throw errors.validation('serviceType and date are required');
-  if (price === undefined || Number(price) < 0) throw errors.validation('valid price is required');
 
-  // Validate provider if given
+  const canonicalType = normalizeServiceType(serviceType);
+  if (!canonicalType) throw errors.validation('Unknown service type', { serviceType: 'invalid' });
+
+  let provider = null;
   if (providerId) {
-    const provider = await ServiceProvider.findById(providerId);
+    provider = await ServiceProvider.findById(providerId);
     if (!provider) throw errors.notFound('Provider not found');
   }
 
+  const priced = computeBookingPrice({
+    serviceType: canonicalType,
+    provider,
+    duration
+  });
+
   const booking = await ServiceBooking.create({
     ref: generateRef('BOK'),
-    serviceType,
+    serviceType: priced.serviceType,
     customerId: req.user.id,
     providerId: providerId || null,
     listingId: listingId || null,
@@ -42,10 +51,10 @@ export const createBooking = asyncHandler(async (req, res) => {
     city: city || '',
     date: new Date(date),
     time: time || '',
-    duration: duration || '',
+    duration: duration || String(priced.quantity),
     frequency: frequency || '',
     requirements: requirements || '',
-    price: Number(price),
+    price: priced.price,
     status: 'submitted'
   });
 

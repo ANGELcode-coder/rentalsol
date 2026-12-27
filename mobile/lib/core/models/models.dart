@@ -155,12 +155,16 @@ class ServiceCategory {
     required this.labelEn,
     required this.labelFr,
     this.icon = '',
+    this.priceXaf = 0,
+    this.unit = 'job',
   });
 
   final String key;
   final String labelEn;
   final String labelFr;
   final String icon;
+  final int priceXaf;
+  final String unit;
 
   String label(String lang) => lang == 'fr' ? labelFr : labelEn;
 
@@ -170,6 +174,28 @@ class ServiceCategory {
       labelEn: asString(json['labelEn']),
       labelFr: asString(json['labelFr']),
       icon: asString(json['icon']),
+      priceXaf: asInt(json['priceXaf']),
+      unit: asString(json['unit'], 'job'),
+    );
+  }
+}
+
+class ConciergeCatalogItem {
+  ConciergeCatalogItem({
+    required this.type,
+    required this.priceXaf,
+    required this.requiresQuote,
+  });
+
+  final String type;
+  final int priceXaf;
+  final bool requiresQuote;
+
+  factory ConciergeCatalogItem.fromJson(Map<String, dynamic> json) {
+    return ConciergeCatalogItem(
+      type: asString(json['type']),
+      priceXaf: asInt(json['priceXaf']),
+      requiresQuote: asBool(json['requiresQuote']),
     );
   }
 }
@@ -184,6 +210,9 @@ class ServiceProvider {
     this.serviceAreas = const [],
     this.hourly = 0,
     this.daily = 0,
+    this.rateXaf = 0,
+    this.rateUnit = 'hour',
+    this.catalogRateXaf = 0,
     this.rating = 0,
     this.verified = false,
     this.user,
@@ -197,11 +226,21 @@ class ServiceProvider {
   final List<String> serviceAreas;
   final int hourly;
   final int daily;
+  final int rateXaf;
+  final String rateUnit;
+  final int catalogRateXaf;
   final double rating;
   final bool verified;
   final UserProfile? user;
 
   String get displayName => user?.name.isNotEmpty == true ? user!.name : type;
+
+  int get displayRate {
+    if (rateXaf > 0) return rateXaf;
+    if (hourly > 0) return hourly;
+    if (daily > 0) return daily;
+    return catalogRateXaf;
+  }
 
   factory ServiceProvider.fromJson(Map<String, dynamic> json) {
     final pricing = asMap(json['pricing']);
@@ -215,6 +254,9 @@ class ServiceProvider {
       serviceAreas: asList(json['serviceAreas']).map(asString).toList(),
       hourly: asInt(pricing['hourly'] ?? pricing['amount']),
       daily: asInt(pricing['daily']),
+      rateXaf: asInt(json['rateXaf']),
+      rateUnit: asString(json['rateUnit'], asInt(pricing['hourly']) > 0 ? 'hour' : (asInt(pricing['daily']) > 0 ? 'day' : 'job')),
+      catalogRateXaf: asInt(json['catalogRateXaf']),
       rating: asDouble(json['rating']),
       verified: asBool(json['verified']),
       user: userRaw is Map ? UserProfile.fromJson(asMap(userRaw)) : null,
@@ -271,6 +313,7 @@ class ConciergeRequest {
     required this.status,
     required this.cost,
     required this.paymentStatus,
+    this.quoteStatus = 'quoted',
     this.location = '',
     this.city = '',
   });
@@ -281,8 +324,11 @@ class ConciergeRequest {
   final String status;
   final int cost;
   final String paymentStatus;
+  final String quoteStatus;
   final String location;
   final String city;
+
+  bool get awaitingQuote => cost <= 0 || quoteStatus == 'pending_quote';
 
   factory ConciergeRequest.fromJson(Map<String, dynamic> json) {
     return ConciergeRequest(
@@ -292,6 +338,7 @@ class ConciergeRequest {
       status: asString(json['status'], 'submitted'),
       cost: asInt(json['cost']),
       paymentStatus: asString(json['paymentStatus'], 'unpaid'),
+      quoteStatus: asString(json['quoteStatus'], asInt(json['cost']) > 0 ? 'quoted' : 'pending_quote'),
       location: asString(json['location']),
       city: asString(json['city']),
     );

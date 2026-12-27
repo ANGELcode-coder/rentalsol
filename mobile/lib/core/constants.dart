@@ -88,8 +88,10 @@ const List<String> kRegisterRoles = [
 
 const List<String> kKycStatuses = ['none', 'pending', 'approved', 'rejected'];
 
-const String kSupportPhone = '+237600000001';
-const String kSupportWhatsApp = '237600000001';
+const String kSupportPhone = '+237 681 286 500';
+const String kSupportPhoneE164 = '+237681286500';
+const String kSupportWhatsApp = '237681286500';
+const String kSupportEmail = 'ngohangelzee@gmail.com';
 
 /// Maps bilingual service category keys to canonical provider `type` values.
 String providerTypeForCategory(String categoryKey) {

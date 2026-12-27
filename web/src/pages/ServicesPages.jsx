@@ -130,7 +130,7 @@ export function ServiceDetailPage() {
     location: '',
     city: '',
     requirements: '',
-    price: ''
+    duration: '1'
   });
   const [feedback, setFeedback] = useState('');
   const [booking, setBooking] = useState(null);
@@ -141,10 +141,6 @@ export function ServiceDetailPage() {
     try {
       const res = await api.get(`/services/providers/${id}`);
       setProvider(res.data.provider);
-      setForm((current) => ({
-        ...current,
-        price: res.data.provider?.pricing?.hourly || res.data.provider?.pricing?.daily || 0
-      }));
     } catch (err) {
       setError(apiErrorMessage(err, t('common.error')));
     } finally {
@@ -159,10 +155,6 @@ export function ServiceDetailPage() {
       .then((res) => {
         if (cancelled) return;
         setProvider(res.data.provider);
-        setForm((current) => ({
-          ...current,
-          price: res.data.provider?.pricing?.hourly || res.data.provider?.pricing?.daily || 0
-        }));
       })
       .catch((err) => {
         if (!cancelled) setError(apiErrorMessage(err, t('common.error')));
@@ -191,7 +183,7 @@ export function ServiceDetailPage() {
         date: form.date,
         time: form.time,
         requirements: form.requirements,
-        price: Number(form.price)
+        duration: form.duration
       });
       setBooking(res.data.booking);
       setFeedback(`${t('services.booked')} ${res.data.booking.ref}`);
@@ -204,6 +196,11 @@ export function ServiceDetailPage() {
   if (error) return <ErrorState message={error} onRetry={load} />;
   if (!provider) return <EmptyState />;
 
+  const rateUnit = provider.rateUnit || (provider.pricing?.hourly ? 'hour' : provider.pricing?.daily ? 'day' : 'job');
+  const unitRate = Number(provider.rateXaf || provider.pricing?.hourly || provider.pricing?.daily || provider.catalogRateXaf || 0);
+  const quantity = Math.max(1, Number(form.duration) || 1);
+  const displayPrice = rateUnit === 'job' ? unitRate : unitRate * quantity;
+
   return (
     <>
       <p>
@@ -213,7 +210,7 @@ export function ServiceDetailPage() {
       <p className="meta">
         {labelize(provider.type)} · {t('common.rating')}: {provider.rating || 0} · {(provider.serviceAreas || []).join(', ')}
       </p>
-      {provider.pricing?.hourly ? <p className="price">{formatFcfa(provider.pricing.hourly, lang)}</p> : null}
+      {unitRate ? <p className="price">{formatFcfa(unitRate, lang)}</p> : null}
       <section className="card card-body">
         <h2>{t('services.bookTitle')}</h2>
         {!user || user.role !== 'client' ? <p className="notice">{t('services.loginToBook')}</p> : null}
@@ -231,15 +228,23 @@ export function ServiceDetailPage() {
             onChange={(e) => setForm({ ...form, requirements: e.target.value })}
             placeholder={t('services.requirements')}
           />
-          <input
-            type="number"
-            min="0"
-            step="1"
-            value={form.price}
-            onChange={(e) => setForm({ ...form, price: e.target.value })}
-            placeholder={t('services.price')}
-            required
-          />
+          {rateUnit !== 'job' ? (
+            <label>
+              {rateUnit === 'day' ? t('services.durationDays') : t('services.durationHours')}
+              <input
+                type="number"
+                min="1"
+                max={rateUnit === 'day' ? 30 : 24}
+                step="1"
+                value={form.duration}
+                onChange={(e) => setForm({ ...form, duration: e.target.value })}
+                required
+              />
+            </label>
+          ) : null}
+          <p className="price">
+            {t('services.catalogPrice')}: {formatFcfa(displayPrice, lang)}
+          </p>
           <button className="btn" type="submit" disabled={!user || user.role !== 'client'}>
             {t('services.book')}
           </button>
