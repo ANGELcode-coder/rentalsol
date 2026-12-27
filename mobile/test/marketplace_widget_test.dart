@@ -34,6 +34,8 @@ void main() {
     expect(find.text('Bonapriso studio'), findsOneWidget);
     expect(find.textContaining('Douala'), findsWidgets);
     expect(find.text('150,000 FCFA'), findsOneWidget);
+    expect(find.text('Listing type'), findsOneWidget);
+    expect(find.text('Category'), findsOneWidget);
   });
 
   testWidgets('services screen maps caregiving category to caregiver provider type', (tester) async {
@@ -49,6 +51,8 @@ void main() {
 
     expect(find.text('Martine Fossi'), findsOneWidget);
     expect(find.text('Etienne Bello'), findsOneWidget);
+    expect(find.textContaining('Verified: true'), findsNothing);
+    expect(find.text('Verified'), findsWidgets);
 
     await tester.tap(find.byKey(const Key('services-category')));
     await tester.pumpAndSettle();
@@ -60,6 +64,21 @@ void main() {
     expect(providerCalls.last.query?['type'], 'caregiver');
     expect(find.text('Martine Fossi'), findsOneWidget);
     expect(find.text('Etienne Bello'), findsNothing);
+  });
+
+  testWidgets('services screen hides the verified chip for unverified providers', (tester) async {
+    final api = FakeApiClient(
+      categories: sampleCategories(),
+      providers: [
+        sampleProvider(id: 'prov-open', type: 'janitor', name: 'Open Provider', verified: false),
+      ],
+    );
+    await tester.pumpWidget(wrap(const ServicesScreen(), api));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open Provider'), findsOneWidget);
+    expect(find.text('Verified'), findsNothing);
+    expect(find.textContaining('Verified:'), findsNothing);
   });
 
   testWidgets('service detail shows catalog price and has no editable price field', (tester) async {

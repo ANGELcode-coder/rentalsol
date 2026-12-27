@@ -93,16 +93,19 @@ h1, h2, h3 { line-height: 1.2; margin: 0 0 0.5rem; }
 .support-ai-welcome { max-width: min(260px, calc(100vw - 6rem)); margin: 0; background: white; border: 1px solid var(--smooth-line); border-radius: 14px; padding: 0.7rem 0.8rem; box-shadow: var(--shadow); font-size: 0.88rem; }
 @media (max-width: 520px) {
   .support-ai-welcome { display: none; }
-  .support-ai-panel { width: calc(100vw - 1.2rem); max-height: min(84vh, 680px); }
+  .support-ai-panel { width: calc(100vw - 1.2rem); }
   .support-ai-log { min-height: 180px; }
 }
-.support-ai-panel { width: min(400px, calc(100vw - 1.4rem)); max-height: min(82vh, 700px); background: white; border: 1px solid var(--smooth-line); border-radius: 18px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
-.support-ai-head { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.85rem 0.9rem; background: #3f3d9b; color: white; }
+.support-ai-panel { width: min(400px, calc(100vw - 1.4rem)); max-height: min(560px, calc(100dvh - 150px)); background: white; border: 1px solid var(--smooth-line); border-radius: 18px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+.support-ai-head { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.85rem 0.9rem; background: #3f3d9b; color: white; flex: 0 0 auto; }
 .support-ai-head p { margin: 0.2rem 0 0; opacity: 0.85; font-size: 0.82rem; }
 .support-ai-close { background: transparent; border: 0; color: white; font-size: 1.4rem; cursor: pointer; }
 .support-ai-chips { display: flex; flex-wrap: nowrap; gap: 0.4rem; overflow-x: auto; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--smooth-line); flex: 0 0 auto; }
 .support-ai-chips button { white-space: nowrap; flex: 0 0 auto; border-radius: 999px; border: 1px solid #d7d6f2; background: #f4f3ff; color: #2f2d78; min-height: 36px; padding: 0.3rem 0.7rem; cursor: pointer; }
 .support-ai-log { overflow: auto; padding: 0.75rem; display: grid; gap: 0.5rem; align-content: start; min-height: 220px; flex: 1 1 auto; }
+@media (max-height: 850px) {
+  .support-ai-log { min-height: 96px; }
+}
 .bubble { margin: 0; max-width: 92%; padding: 0.6rem 0.75rem; border-radius: 14px; line-height: 1.4; }
 .bubble.assistant { background: #f4f3ff; color: #1f1d4d; }
 .bubble.user { justify-self: end; background: #3f3d9b; color: white; }

@@ -82,7 +82,8 @@ String whatsappLink(String? phone, {String? text}) {
 }
 
 String telLink(String? phone) {
-  final digits = digitsOnly(phone).isEmpty ? digitsOnly(ContactConfig.phoneE164) : digitsOnly(phone);
+  var digits = digitsOnly(phone).isEmpty ? digitsOnly(ContactConfig.phoneE164) : digitsOnly(phone);
+  if (digits.startsWith('0')) digits = digits.substring(1);
   final withCountry = digits.startsWith('237') ? digits : '237$digits';
   return 'tel:+$withCountry';
 }

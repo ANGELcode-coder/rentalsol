@@ -42,6 +42,14 @@ void main() {
     });
   });
 
+  group('Phone deep links', () {
+    test('strips a leading 0 before prepending +237', () {
+      expect(telLink('0670000001'), 'tel:+237670000001');
+      expect(telLink('670000001'), 'tel:+237670000001');
+      expect(telLink('+237 670 000 001'), 'tel:+237670000001');
+    });
+  });
+
   group('WhatsApp deep links', () {
     test('builds wa.me links with Cameroon country code', () {
       expect(whatsappLink('670000001'), 'https://wa.me/237670000001');

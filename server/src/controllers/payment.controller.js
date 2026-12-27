@@ -5,6 +5,7 @@ import { asyncHandler } from '../utils/apiError.js';
 import { ok, created } from '../utils/response.js';
 import { generateRef } from '../utils/generateRef.js';
 import { PAYMENT_PROVIDERS } from '../config/constants.js';
+import { isConciergeAwaitingQuote } from '../config/pricing.js';
 import { config, providerWebhookSecret } from '../config/index.js';
 import { notifyUser } from '../utils/notify.js';
 import {
@@ -57,7 +58,7 @@ async function resolveLinkedPaymentAmount({ bookingRef, conciergeRef, amount, us
     if (request.userId.toString() !== user.id && user.role !== 'admin') {
       throw errors.forbidden('Concierge request does not belong to you');
     }
-    if (!(Number(request.cost) > 0) || request.quoteStatus === 'pending_quote') {
+    if (isConciergeAwaitingQuote(request)) {
       throw errors.badRequest(AWAITING_QUOTE_MESSAGE);
     }
     if (canonicalAmount !== null && !amountsMatch(canonicalAmount, request.cost)) {
@@ -87,7 +88,7 @@ async function assertPaymentCoversLinkedRecords(payment) {
   if (payment.conciergeRef) {
     const request = await ConciergeRequest.findOne({ ref: payment.conciergeRef });
     if (!request) throw errors.notFound('Linked concierge request not found');
-    if (!(Number(request.cost) > 0) || request.quoteStatus === 'pending_quote') {
+    if (isConciergeAwaitingQuote(request)) {
       throw errors.badRequest(AWAITING_QUOTE_MESSAGE);
     }
     if (!coversAmount(payment.amount, request.cost)) {

@@ -105,3 +105,30 @@ Then, in a browser:
 3. Log in as admin and open Dashboard → KYC review. Preview a private document while authenticated.
 
 Do not enable `PAYMENT_SANDBOX` in production unless you are intentionally running a closed sandbox.
+
+## 6. Mobile release builds
+
+Ship store builds against the public HTTPS API. Debug Android manifests may allow cleartext HTTP for local development; release manifests do not.
+
+```bash
+cd mobile
+flutter pub get
+flutter build appbundle --release --dart-define=API_BASE_URL=https://YOUR_API_HOST/api/v1
+flutter build ipa --release --dart-define=API_BASE_URL=https://YOUR_API_HOST/api/v1
+```
+
+### Android
+
+1. Create an upload keystore with `keytool` and keep it off the repo.
+2. Add `mobile/android/key.properties` with `storePassword`, `keyPassword`, `keyAlias`, and `storeFile`.
+3. Configure the `release` signing config in `mobile/android/app/build.gradle.kts` to use that keystore. The checked-in Gradle file still signs release with debug keys so `flutter run --release` works locally; replace that before Play upload.
+4. Upload the `.aab` from `mobile/build/app/outputs/bundle/release/`. Application id: `cm.smooth.smooth_mobile`.
+
+### iOS
+
+1. Bundle identifier: `cm.smooth.smoothMobile`.
+2. In Xcode, set the Apple Developer team, distribution certificate, and App Store provisioning profile on the Runner target.
+3. Archive with `flutter build ipa --release --dart-define=API_BASE_URL=https://YOUR_API_HOST/api/v1` and upload through Transporter or Xcode.
+
+Release builds store the session JWT in the platform keystore. A keystore failure must surface as an error; the app does not keep the token in unencrypted memory in release mode.
+

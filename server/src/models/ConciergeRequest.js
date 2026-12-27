@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { CONCIERGE_TYPES, REQUEST_STATUSES } from '../config/constants.js';
-import { QUOTE_STATUSES } from '../config/pricing.js';
+import { QUOTE_STATUSES, resolveConciergeQuoteStatus } from '../config/pricing.js';
 
 const conciergeSchema = new mongoose.Schema(
   {
@@ -40,8 +40,24 @@ const conciergeSchema = new mongoose.Schema(
     paymentRef: { type: String, default: '' },
     completedAt: { type: Date, default: null }
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: {
+      transform(doc, ret) {
+        ret.quoteStatus = resolveConciergeQuoteStatus(doc);
+        return ret;
+      }
+    }
+  }
 );
+
+conciergeSchema.pre('save', function persistLegacyQuoteStatus() {
+  if (typeof this.$isDefault === 'function' && this.$isDefault('quoteStatus')) {
+    this.quoteStatus = resolveConciergeQuoteStatus(this);
+  } else if (this.quoteStatus == null || this.quoteStatus === '') {
+    this.quoteStatus = resolveConciergeQuoteStatus(this);
+  }
+});
 
 conciergeSchema.index({ userId: 1, createdAt: -1 });
 conciergeSchema.index({ status: 1 });

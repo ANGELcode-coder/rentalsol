@@ -147,7 +147,7 @@ Res: `{ catalog: [{ type, priceXaf, requiresQuote, quoteStatus, currency }] }`
 
 ### POST /concierge *(client)*
 Body: `{ type: errand|delivery|airport|admin|travel|bill, details, location, date, time }`
-Client-supplied `cost` is ignored. Standard types receive the catalog `cost` and `quoteStatus: quoted`. Custom types (`admin`, `travel`) are stored with `cost: 0` and `quoteStatus: pending_quote`.
+Client-supplied `cost` is ignored. Standard types receive the catalog `cost` and `quoteStatus: quoted`. Custom types (`admin`, `travel`) are stored with `cost: 0` and `quoteStatus: pending_quote`. Documents created before `quoteStatus` existed are treated as `quoted` when `cost > 0`, and as `pending_quote` when `cost <= 0`.
 Res 201: `{ request, ref }`
 
 ### GET /concierge/mine *(client)* — list & track; query `status, page, limit`
@@ -274,7 +274,7 @@ Res 200: `{ id, url, provider, size, visibility }`
 - `GET /admin/listings` / `PUT /admin/listings/:id/status` / `PUT /admin/listings/:id/verify`
 - `GET /admin/providers` / `PUT /admin/providers/:id/verify`
 - `GET /admin/concierge` — concierge oversight
-- `PATCH /admin/concierge/:id/quote` — `{ cost, quoteNotes? }` sets a positive integer XAF `cost` and `quoteStatus: quoted`. Admin only.
+- `PATCH /admin/concierge/:id/quote` — `{ cost, quoteNotes? }` sets a positive integer XAF `cost` and `quoteStatus: quoted`. Admin only. Rejects `cancelled`, `rejected`, or `completed` requests, and rejects a new quote while a linked payment is `pending`. Legacy records that predate `quoteStatus` and already have `cost > 0` are treated as `quoted`.
 - `GET /admin/kyc?status=pending|approved|rejected|all` — KYC review queue
 - `PATCH /admin/kyc/:userId` — `{ status: approved|rejected, note?, activateAccount? }`. Approving KYC sets `verified: true`. When `activateAccount` is omitted, a `pending` account is moved to `active`.
 - `GET /admin/tickets` / `PUT /admin/tickets/:ref/status`
